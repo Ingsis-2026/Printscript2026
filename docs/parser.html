@@ -152,6 +152,13 @@ svg .ah{fill:var(--ink)} svg .ah.acc{fill:var(--accent)}
 td.mono{font-family:var(--mono);font-size:13px}
 td .c{color:var(--muted)}
 h3.part{font-family:var(--display);font-size:21px;font-weight:700;margin-top:40px}
+/* gen:extra */
+ol.path{margin:0 0 16px;padding-left:22px}
+ol.path li{margin-bottom:9px;max-width:68ch}
+td.was{color:var(--muted)}
+td.was b{color:var(--med);font-weight:600}
+.matrix td.none{color:var(--med);font-family:var(--body);font-size:13px;text-align:left}
+/* /gen:extra */
 </style>
 
 <div class="page">
@@ -166,23 +173,26 @@ h3.part{font-family:var(--display);font-size:21px;font-weight:700;margin-top:40p
 </nav>
 
 <header>
-  <p class="eyebrow">Printscript2026 @ e814dc7 · study sheet 3 of 8</p>
+  <p class="eyebrow">Printscript2026 · branch refactor/parser-extensible · study sheet 3 of 8</p>
   <h1><code>parser</code></h1>
-  <p class="lede">Groups the token stream into statements and turns each statement into an AST node, lazily. It has two halves: a splitter that decides where a statement ends, and a chain of factories that each know how to build one kind of statement.</p>
+  <p class="lede">Turns the token stream into AST nodes, one statement at a time, lazily. A <code>TokenCursor</code> hands out tokens in order, a <code>Grammar</code> picks the one statement that starts where the cursor is, and that statement reads its own tokens, its expression and its block included.</p>
   <ul class="meta">
     <li><b>12</b>files</li>
-    <li><b>750</b>lines</li>
-    <li><b>68</b>tests</li>
+    <li><b>581</b>lines</li>
+    <li><b>78</b>tests</li>
     <li><b>1</b>dependency: commons</li>
-    <li><b>~30</b>minutes to study</li>
+    <li><b>~35</b>minutes to study</li>
   </ul>
   <ul class="jump">
     <li><a href="#pitch">30-second pitch</a></li>
     <li><a href="#shape">The shape</a></li>
-    <li><a href="#splitter">Splitting statements</a></li>
-    <li><a href="#chain">Choosing a factory</a></li>
-    <li><a href="#factories">The factories</a></li>
+    <li><a href="#before-after">Before and after</a></li>
+    <li><a href="#cursor">TokenCursor</a></li>
+    <li><a href="#grammar">Grammar</a></li>
+    <li><a href="#statements">The statements</a></li>
+    <li><a href="#expressions">Expressions</a></li>
     <li><a href="#errors">Errors</a></li>
+    <li><a href="#extend">Adding things</a></li>
     <li><a href="#decisions">Decisions</a></li>
     <li><a href="#questions">Questions</a></li>
     <li><a href="#quiz">Self-check</a></li>
@@ -192,7 +202,7 @@ h3.part{font-family:var(--display);font-size:21px;font-weight:700;margin-top:40p
 <section id="pitch">
   <div class="pitch">
     <p class="say">Say it like this</p>
-    <p>"The parser works in two steps. First, the <strong>StatementSplitter</strong> reads tokens and cuts them into statements: at a <code>;</code>, or when a block closes. It counts braces so a whole <code>if</code>/<code>else</code> stays together. Then, for each statement, the parser asks a <strong>list of factories</strong>, in order, "can you handle this?", and the first one that says yes builds the node. The version decides which factories are in the list: 1.0 has no <code>ConditionalFactory</code>. Blocks are parsed recursively by a fresh sub-parser. Everything is a <code>Sequence</code>, so only the statement being built is ever held in memory."</p>
+    <p>"The parser reads tokens through a <strong>TokenCursor</strong>, one at a time. For each statement, the <strong>Grammar</strong> asks every statement of the version, <em>does the next statement start here?</em> Exactly one may say yes; two is a bug in the grammar, and it's rejected instead of depending on list order. That statement then reads its own tokens in the order they're written, asking for each piece with <code>expect</code>, so an error points at the first token that doesn't fit. Expressions all go to one <strong>ExpressionParser</strong> with a precedence table, and blocks go to <code>Grammar.parseBlock</code>, which reuses the same statements. Adding a statement is one class plus one entry in its version's list."</p>
   </div>
 </section>
 
@@ -201,60 +211,65 @@ h3.part{font-family:var(--display);font-size:21px;font-weight:700;margin-top:40p
   <p class="sub">Parsing one statement, from tokens to node.</p>
   <figure>
     <div class="figure">
-    <svg viewBox="0 0 860 330" role="img" aria-label="Tokens enter the StatementSplitter, which emits one list of tokens per statement to the Parser. The Parser asks five factories in order: Conditional, Println, Declaration, Assignation and Function; the first that can handle the statement builds the node. Println, Declaration, Assignation and Function delegate expressions to ExpressionParser. ConditionalFactory parses block bodies with a new Parser. Nodes leave as a Sequence of ASTNode.">
+    <svg viewBox="0 0 860 330" role="img" aria-label="Tokens enter the TokenCursor. The Parser asks the Grammar for one statement per pull. The Grammar asks five statements whether they start at the cursor: Declaration, Assignment, Println, Call and, only in 1.1, If. Exactly one must answer yes, and it reads its own tokens. Statements send expressions to the ExpressionParser, and the If statement sends its blocks back to the same Grammar. The Parser emits a sequence of AST nodes.">
       <defs>
         <marker id="pa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker>
         <marker id="pb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="ah acc" d="M0 0L10 5L0 10z"/></marker>
       </defs>
-      <text class="el acc" x="120" y="56" text-anchor="middle">Sequence&lt;Token&gt;</text>
-      <line class="e acc" x1="120" y1="64" x2="120" y2="130" marker-end="url(#pb)"/>
-      <rect class="n" x="40" y="134" width="160" height="64" rx="5"/>
-      <text class="t" x="120" y="160" text-anchor="middle">StatementSplitter</text>
-      <text class="s" x="120" y="182" text-anchor="middle">cuts statements</text>
+      <text class="el acc" x="100" y="56" text-anchor="middle">Sequence&lt;Token&gt;</text>
+      <line class="e acc" x1="100" y1="64" x2="100" y2="126" marker-end="url(#pb)"/>
+      <rect class="n" x="24" y="130" width="152" height="64" rx="5"/>
+      <text class="t" x="100" y="156" text-anchor="middle">TokenCursor</text>
+      <text class="s" x="100" y="178" text-anchor="middle">peek · next · expect</text>
 
-      <line class="e acc" x1="200" y1="166" x2="286" y2="166" marker-end="url(#pb)"/>
-      <text class="el acc" x="243" y="156" text-anchor="middle">List&lt;Token&gt;</text>
+      <line class="e acc" x1="176" y1="162" x2="226" y2="162" marker-end="url(#pb)"/>
 
-      <rect class="n" x="290" y="134" width="150" height="64" rx="5"/>
-      <text class="t" x="365" y="160" text-anchor="middle">Parser</text>
-      <text class="s" x="365" y="182" text-anchor="middle">first canHandle wins</text>
+      <rect class="n" x="230" y="130" width="140" height="64" rx="5"/>
+      <text class="t" x="300" y="156" text-anchor="middle">Parser</text>
+      <text class="s" x="300" y="178" text-anchor="middle">one statement per pull</text>
 
-      <line class="e" x1="440" y1="166" x2="516" y2="61" marker-end="url(#pa)"/>
-      <line class="e" x1="440" y1="166" x2="516" y2="105" marker-end="url(#pa)"/>
-      <line class="e" x1="440" y1="166" x2="516" y2="149" marker-end="url(#pa)"/>
-      <line class="e" x1="440" y1="166" x2="516" y2="193" marker-end="url(#pa)"/>
-      <line class="e" x1="440" y1="166" x2="516" y2="237" marker-end="url(#pa)"/>
+      <line class="e" x1="370" y1="162" x2="416" y2="162" marker-end="url(#pa)"/>
 
-      <rect class="n ext" x="520" y="44" width="200" height="34" rx="4"/>
-      <text class="t" x="534" y="66">1 ConditionalFactory</text>
-      <rect class="n" x="520" y="88" width="200" height="34" rx="4"/>
-      <text class="t" x="534" y="110">2 PrintlnFactory</text>
-      <rect class="n" x="520" y="132" width="200" height="34" rx="4"/>
-      <text class="t" x="534" y="154">3 DeclarationFactory</text>
-      <rect class="n" x="520" y="176" width="200" height="34" rx="4"/>
-      <text class="t" x="534" y="198">4 AssignationFactory</text>
-      <rect class="n" x="520" y="220" width="200" height="34" rx="4"/>
-      <text class="t" x="534" y="242">5 FunctionFactory</text>
+      <rect class="n" x="420" y="130" width="150" height="64" rx="5"/>
+      <text class="t" x="495" y="156" text-anchor="middle">Grammar</text>
+      <text class="s" x="495" y="178" text-anchor="middle">exactly one startsAt</text>
 
-      <path class="e" d="M620 44 V20 H365 V130" marker-end="url(#pa)"/>
-      <text class="el" x="492" y="14" text-anchor="middle">block body → new Parser</text>
+      <line class="e" x1="570" y1="162" x2="626" y2="45" marker-end="url(#pa)"/>
+      <line class="e" x1="570" y1="162" x2="626" y2="89" marker-end="url(#pa)"/>
+      <line class="e" x1="570" y1="162" x2="626" y2="133" marker-end="url(#pa)"/>
+      <line class="e" x1="570" y1="162" x2="626" y2="177" marker-end="url(#pa)"/>
+      <line class="e" x1="570" y1="162" x2="626" y2="221" marker-end="url(#pa)"/>
 
-      <line class="e" x1="720" y1="105" x2="748" y2="105"/>
-      <line class="e" x1="720" y1="149" x2="748" y2="149"/>
-      <line class="e" x1="720" y1="193" x2="748" y2="193"/>
-      <line class="e" x1="720" y1="237" x2="748" y2="237"/>
-      <path class="e" d="M748 105 V297 H724" marker-end="url(#pa)"/>
-      <text class="el" x="756" y="175">expressions</text>
+      <rect class="n" x="630" y="28" width="200" height="34" rx="4"/>
+      <text class="t" x="644" y="50">DeclarationStatement</text>
+      <rect class="n" x="630" y="72" width="200" height="34" rx="4"/>
+      <text class="t" x="644" y="94">AssignmentStatement</text>
+      <rect class="n" x="630" y="116" width="200" height="34" rx="4"/>
+      <text class="t" x="644" y="138">PrintlnStatement</text>
+      <rect class="n" x="630" y="160" width="200" height="34" rx="4"/>
+      <text class="t" x="644" y="182">CallStatement</text>
+      <rect class="n ext" x="630" y="204" width="200" height="34" rx="4"/>
+      <text class="t" x="644" y="226">IfStatement</text>
 
-      <rect class="n op" x="520" y="280" width="200" height="34" rx="4"/>
-      <text class="t" x="534" y="302">ExpressionParser</text>
+      <line class="e" x1="830" y1="45" x2="848" y2="45"/>
+      <line class="e" x1="830" y1="89" x2="848" y2="89"/>
+      <line class="e" x1="830" y1="133" x2="848" y2="133"/>
+      <line class="e" x1="830" y1="177" x2="848" y2="177"/>
+      <path class="e" d="M848 45 V303 H834" marker-end="url(#pa)"/>
+      <text class="el" x="842" y="268" text-anchor="end">expressions</text>
 
-      <line class="e acc" x1="365" y1="198" x2="365" y2="272" marker-end="url(#pb)"/>
-      <text class="el acc" x="373" y="244">Sequence&lt;ASTNode&gt;</text>
-      <text class="s" x="365" y="296" text-anchor="middle">to interpreter · linter · validation</text>
+      <rect class="n op" x="630" y="286" width="200" height="34" rx="4"/>
+      <text class="t" x="644" y="308">ExpressionParser</text>
+
+      <path class="e" d="M680 238 V258 H495 V198" marker-end="url(#pa)"/>
+      <text class="el" x="588" y="252" text-anchor="middle">block body → same Grammar</text>
+
+      <line class="e acc" x1="300" y1="194" x2="300" y2="262" marker-end="url(#pb)"/>
+      <text class="el acc" x="308" y="236">Sequence&lt;ASTNode&gt;</text>
+      <text class="s" x="300" y="286" text-anchor="middle">to interpreter · linter · validation</text>
     </svg>
     </div>
-    <figcaption>Numbers are the order in which factories are asked. The dashed box exists only in the 1.1 list. <code>ExpressionParser</code> isn't in the chain: it's the one place the four statement factories send an expression to be turned into a tree.</figcaption>
+    <figcaption>The dashed box exists only in the 1.1 grammar. There's no order among the five: the Grammar asks all of them, and exactly one may answer yes. Every statement reads through the same cursor, so each one consumes exactly its own tokens, its <code>;</code> or its block included.</figcaption>
   </figure>
 
   <div class="tablewrap"><table>
@@ -264,214 +279,244 @@ h3.part{font-family:var(--display);font-size:21px;font-weight:700;margin-top:40p
       <tr><td>TCK</td><td><span class="ref">Pipeline.java:27</span></td><td>interpreter and linter adapters</td></tr>
     </tbody>
   </table></div>
-  <p>The parser receives a <code>Sequence&lt;Token&gt;</code> and never imports the lexer. Its only production dependency is <code>commons</code>; the lexer appears only as a <code>testImplementation</code>.</p>
+  <p>Neither caller changed in the refactor: both still call <code>Parser.forVersion(version).execute(tokens)</code>. The parser receives a <code>Sequence&lt;Token&gt;</code> and never imports the lexer. Its only production dependency is <code>commons</code>; the lexer appears only as a <code>testImplementation</code>.</p>
 </section>
 
-<section id="splitter">
-  <h2>Part 1 · Splitting statements</h2>
-  <p class="sub"><code>StatementSplitter</code> walks the token stream with one piece of state, the statement being built. Its only job is to decide where a statement ends.</p>
+<section id="before-after">
+  <h2>Before and after</h2>
+  <p class="sub">What the refactor replaced, and why the new design scales. The old code is on <code>main</code>.</p>
 
-  <h3>The rules, one method each</h3>
-  <p><code>split</code> only feeds tokens to a <code>PendingStatement</code>, the statement being built, and yields whatever it hands back (:16–24). Each rule is a method of that class, so its name says what the rule is:</p>
   <div class="tablewrap"><table>
-    <thead><tr><th>Situation</th><th>What happens</th><th>Method</th></tr></thead>
+    <thead><tr><th></th><th>Before: splitter + factories</th><th>After: cursor + grammar</th></tr></thead>
     <tbody>
-      <tr><td>The statement's block just closed</td><td>It ends there, unless the next token is the <code>else</code> that continues it.</td><td><code>completedBefore</code> <span class="ref">:45–48</span></td></tr>
-      <tr><td>Its own block is open</td><td>Count <code>{</code> and <code>}</code> and keep every token: the inner <code>;</code>s belong to the block body. Back at depth 0, it has closed its block.</td><td><code>addToOpenBlock</code> <span class="ref">:70–75</span></td></tr>
-      <tr><td><code>{</code></td><td>Open a block and keep the token.</td><td><code>openBlock</code> <span class="ref">:77–80</span></td></tr>
-      <tr><td><code>}</code> with no block of its own</td><td>In a block body it's the enclosing block's <code>}</code>, which ends the last statement even without a <code>;</code>. Anywhere else, error: <em>se encontró un "}" que no cierra ningún bloque</em>.</td><td><code>closeEnclosingBlock</code> <span class="ref">:83–86</span></td></tr>
-      <tr><td><code>if</code></td><td>It starts a statement: one still pending was never terminated.</td><td><code>startConditional</code> <span class="ref">:89–92</span></td></tr>
-      <tr><td><code>;</code></td><td>End the statement (the <code>;</code> itself isn't kept).</td><td><code>add</code> <span class="ref">:58</span></td></tr>
-      <tr><td>Any other token</td><td>Keep it.</td><td><code>keep</code> <span class="ref">:94–97</span></td></tr>
-      <tr><td>End of input</td><td>What's left must end in <code>}</code> or <code>{</code>. No statement at all is an error.</td><td><code>completedAtEnd</code> <span class="ref">:64–68</span>, <code>split</code> <span class="ref">:24</span></td></tr>
+      <tr><td class="t">Where a statement ends</td><td><code>StatementSplitter</code> cut at <code>;</code>, counted braces and knew about <code>if</code>/<code>else</code>, for <em>every</em> statement.</td><td>Each statement knows its own end: <code>endStatement()</code> for a <code>;</code>, or the <code>}</code> of its block.</td></tr>
+      <tr><td class="t">Which one builds it</td><td>An ordered chain: the first factory whose <code>canHandle</code> said yes won, so list order carried meaning.</td><td>Every statement is asked <code>startsAt</code>; exactly one may say yes. Two is rejected as an ambiguous grammar.</td></tr>
+      <tr><td class="t">How tokens are read</td><td>A factory got the whole statement as a list and searched it by type (find the KEYWORD, find the <code>=</code>), so order wasn't checked.</td><td>Tokens are read in the order they're written, each piece with <code>expect</code>. Out-of-order code fails at the first misplaced token.</td></tr>
+      <tr><td class="t">Expressions</td><td>Split recursively at the last operator outside parentheses. Errors were "Error in operation" over the whole expression.</td><td>Precedence climbing over a table. Errors name what was expected and point at the one token found instead.</td></tr>
+      <tr><td class="t">Blocks</td><td>The factory counted braces again and handed the body to a sub-parser in <code>insideBlock</code> mode, created through a lambda.</td><td><code>Grammar.parseBlock</code> reads <code>{ … }</code> with the same grammar. The cursor counts open blocks.</td></tr>
+      <tr><td class="t">Adding a statement</td><td>A factory, the right position in the list, and often new splitter rules (a <code>for</code> header has <code>;</code> inside it).</td><td>One <code>StatementParser</code> plus one entry in the version's list. Nothing else in the parser changes.</td></tr>
     </tbody>
   </table></div>
-  <p>Every rule asks what <em>role</em> a token plays, not what its text is (<span class="ref">TokenRoles.kt:12–24</span>): <code>opensBlock</code> is a PUNCTUATOR <code>{</code>, <code>startsConditional</code> a CONDITIONAL <code>if</code>. The lexer strips a string literal's quotes, so the value of <code>println("}")</code>'s argument is <code>}</code>, exactly like a brace. Comparing text alone used to cut statements there; and under 1.0, where <code>if</code> is just a name, <code>let if: number = 1;</code> looked like a conditional.</p>
-  <div class="code"><pre><span class="l"><i>13</i><span class="kw">internal</span> <span class="kw">class</span> StatementSplitter(</span><span class="l"><i>14</i>    <span class="kw">private</span> <span class="kw">val</span> insideBlock: Boolean = false,</span><span class="l"><i>15</i>) {</span><span class="l"><i>16</i>    <span class="kw">fun</span> split(tokens: Sequence&lt;Token&gt;): Sequence&lt;List&lt;Token&gt;&gt; =</span><span class="l"><i>17</i>        sequence {</span><span class="l hl"><i>18</i>            <span class="kw">val</span> statement = PendingStatement(insideBlock)</span><span class="l hl"><i>19</i>            <span class="kw">for</span> (token <span class="kw">in</span> tokens) {</span><span class="l hl"><i>20</i>                statement.completedBefore(token)?.let { yield(it) }</span><span class="l hl"><i>21</i>                statement.add(token)?.let { yield(it) }</span><span class="l hl"><i>22</i>            }</span><span class="l hl"><i>23</i>            statement.completedAtEnd()?.let { yield(it) }</span><span class="l hl"><i>24</i>        }.ifEmpty { throw ParserException(<span class="st">&quot;Error: No valid code.&quot;</span>) }</span><span class="l"><i>25</i>}</span></pre></div>
-  <div class="code"><pre><span class="l"><i>37</i><span class="kw">private</span> <span class="kw">class</span> PendingStatement(</span><span class="l"><i>38</i>    <span class="kw">private</span> <span class="kw">val</span> insideBlock: Boolean,</span><span class="l"><i>39</i>) {</span><span class="l"><i>40</i>    <span class="kw">private</span> <span class="kw">val</span> tokens = mutableListOf&lt;Token&gt;()</span><span class="l"><i>41</i>    <span class="kw">private</span> <span class="kw">var</span> openBlocks = 0</span><span class="l"><i>42</i>    <span class="kw">private</span> <span class="kw">var</span> closedItsBlock = false</span><span class="l"><i>43</i></span><span class="l"><i>44</i><span class="cm">    /** Una sentencia cuyo bloque se cerró termina ahí, salvo que [next] sea el `else` que la continúa. */</span></span><span class="l hl"><i>45</i>    <span class="kw">fun</span> completedBefore(next: Token): List&lt;Token&gt;? {</span><span class="l hl"><i>46</i>        <span class="kw">if</span> (!closedItsBlock || next.continuesConditional) <span class="kw">return</span> <span class="kw">null</span></span><span class="l hl"><i>47</i>        <span class="kw">return</span> take()</span><span class="l"><i>48</i>    }</span><span class="l"><i>49</i></span><span class="l"><i>50</i><span class="cm">    /** Suma [token] a la sentencia y la devuelve si ese token la terminó. */</span></span><span class="l"><i>51</i>    <span class="kw">fun</span> add(token: Token): List&lt;Token&gt;? {</span><span class="l"><i>52</i>        closedItsBlock = false</span><span class="l hl"><i>53</i>        <span class="kw">if</span> (openBlocks &gt; 0) <span class="kw">return</span> addToOpenBlock(token)</span><span class="l hl"><i>54</i>        <span class="kw">return</span> <span class="kw">when</span> {</span><span class="l hl"><i>55</i>            token.opensBlock -&gt; openBlock(token)</span><span class="l hl"><i>56</i>            token.closesBlock -&gt; closeEnclosingBlock(token)</span><span class="l hl"><i>57</i>            token.startsConditional -&gt; startConditional(token)</span><span class="l hl"><i>58</i>            token.endsStatement -&gt; take()</span><span class="l hl"><i>59</i>            <span class="kw">else</span> -&gt; keep(token)</span><span class="l"><i>60</i>        }</span><span class="l"><i>61</i>    }</span><span class="l"><i>62</i></span><span class="l"><i>63</i><span class="cm">    /** Lo que queda al acabarse los tokens tiene que terminar en una llave; si no, le falta el `;`. */</span></span><span class="l"><i>64</i>    <span class="kw">fun</span> completedAtEnd(): List&lt;Token&gt;? {</span><span class="l hl"><i>65</i>        <span class="kw">val</span> last = tokens.lastOrNull() ?: <span class="kw">return</span> <span class="kw">null</span></span><span class="l hl"><i>66</i>        <span class="kw">if</span> (!last.closesBlock &amp;&amp; !last.opensBlock) throw unterminatedStatement()</span><span class="l"><i>67</i>        <span class="kw">return</span> take()</span><span class="l"><i>68</i>    }</span><span class="l"><i>69</i></span><span class="l"><i>70</i>    <span class="kw">private</span> <span class="kw">fun</span> addToOpenBlock(token: Token): List&lt;Token&gt;? {</span><span class="l hl"><i>71</i>        <span class="kw">if</span> (token.opensBlock) openBlocks++</span><span class="l hl"><i>72</i>        <span class="kw">if</span> (token.closesBlock) openBlocks--</span><span class="l hl"><i>73</i>        <span class="kw">if</span> (openBlocks == 0) closedItsBlock = true</span><span class="l"><i>74</i>        <span class="kw">return</span> keep(token)</span><span class="l"><i>75</i>    }</span><span class="l"><i>76</i></span><span class="l"><i>77</i>    <span class="kw">private</span> <span class="kw">fun</span> openBlock(token: Token): List&lt;Token&gt;? {</span><span class="l"><i>78</i>        openBlocks++</span><span class="l"><i>79</i>        <span class="kw">return</span> keep(token)</span><span class="l"><i>80</i>    }</span><span class="l"><i>81</i></span><span class="l"><i>82</i><span class="cm">    /** Sin un bloque propio abierto, un `}` sólo puede ser el del bloque que envuelve a este cuerpo. */</span></span><span class="l"><i>83</i>    <span class="kw">private</span> <span class="kw">fun</span> closeEnclosingBlock(token: Token): List&lt;Token&gt;? {</span><span class="l hl"><i>84</i>        <span class="kw">if</span> (!insideBlock) throw unmatchedBrace(token)</span><span class="l"><i>85</i>        <span class="kw">return</span> take()</span><span class="l"><i>86</i>    }</span><span class="l"><i>87</i></span><span class="l"><i>88</i><span class="cm">    /** Un `if` empieza una sentencia: si había otra en curso, le faltó el terminador. */</span></span><span class="l"><i>89</i>    <span class="kw">private</span> <span class="kw">fun</span> startConditional(token: Token): List&lt;Token&gt;? {</span><span class="l hl"><i>90</i>        <span class="kw">if</span> (tokens.isNotEmpty()) throw unterminatedStatement()</span><span class="l"><i>91</i>        <span class="kw">return</span> keep(token)</span><span class="l"><i>92</i>    }</span><span class="l"><i>93</i></span><span class="l"><i>94</i>    <span class="kw">private</span> <span class="kw">fun</span> keep(token: Token): List&lt;Token&gt;? {</span><span class="l"><i>95</i>        tokens.add(token)</span><span class="l"><i>96</i>        <span class="kw">return</span> <span class="kw">null</span></span><span class="l"><i>97</i>    }</span><span class="l"><i>98</i></span><span class="l"><i>99</i>    <span class="kw">private</span> <span class="kw">fun</span> take(): List&lt;Token&gt;? {</span><span class="l"><i>100</i>        <span class="kw">if</span> (tokens.isEmpty()) <span class="kw">return</span> <span class="kw">null</span></span><span class="l"><i>101</i>        <span class="kw">return</span> tokens.toList().also { tokens.clear() }</span><span class="l"><i>102</i>    }</span><span class="l"><i>103</i></span><span class="l"><i>104</i>    <span class="kw">private</span> <span class="kw">fun</span> unterminatedStatement(): ParserException =</span><span class="l"><i>105</i>        ParserException(<span class="st">&quot;las sentencias deben finalizar con \&quot;</span>;\<span class="st">&quot;, \&quot;</span>}\<span class="st">&quot; o \&quot;</span>{\<span class="st">&quot;&quot;</span>, tokens)</span><span class="l"><i>106</i></span><span class="l"><i>107</i>    <span class="kw">private</span> <span class="kw">fun</span> unmatchedBrace(token: Token): ParserException =</span><span class="l"><i>108</i>        ParserException(<span class="st">&quot;se encontró un \&quot;</span>}\<span class="st">&quot; que no cierra ningún bloque&quot;</span>, listOf(token))</span><span class="l"><i>109</i>}</span></pre></div>
 
-  <h3>What it emits for a nested program (1.1)</h3>
-<pre class="tree">let b: boolean = true;
-if (b) {
-  let x: number = 1;
-  if (b) { println(x); }
-  println("after")
-} else {
-  x = 2;
-}
-println("done");</pre>
-  <ol class="stmts">
-    <li><span class="k">S1</span><code>let b : boolean = true</code></li>
-    <li><span class="k">S2</span><code>if ( b ) { let x : number = 1 ; if ( b ) { println ( x ) ; } println ( after ) } else { x = 2 ; }</code></li>
-    <li><span class="k">S3</span><code>println ( done )</code></li>
-  </ol>
-  <p>Three statements, printed by running the real splitter. S2 spans seven lines and contains its own <code>;</code>s and a nested <code>if</code>. The splitter doesn't care what's inside; it just counts braces. <code>println("after")</code> has no <code>;</code>, and that's fine: the <code>}</code> after it ends it once the block body is parsed.</p>
-
-  <h3>Laziness, measured</h3>
-  <div class="measure">
-    <div><span class="big">3 lines</span><p>read to get 3 nodes from an <strong>infinite</strong> source of <code>let x: number = 1;</code>. Each statement is parsed only when asked for.</p></div>
-    <div><span class="big">7 lines</span><p>read to get an <code>if</code>/<code>else</code> that ends on line 6. After the final <code>}</code> the splitter must see one more token to know whether an <code>else</code> follows.</p></div>
-  </div>
+  <h3>What the old design got wrong, verified</h3>
+  <p>Every row was run through the CLI's <code>validation</code> on both versions (1.1 unless marked). The old column is <code>main</code> at d5e20a7.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Input</th><th>Before</th><th>After</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">x let : number = 5;</td><td class="was"><b>accepted</b>: the factory found the pieces wherever they were</td><td>No statement starts with 'x' <span class="c">(1:1–1:2)</span></td></tr>
+      <tr><td class="mono">number x let : = 5;</td><td class="was"><b>accepted</b>, same reason</td><td>No statement starts with 'number' <span class="c">(1:1–1:7)</span></td></tr>
+      <tr><td class="mono">if (x &gt; 1) { … }</td><td class="was"><b>accepted</b>: only the first token of the condition was read, <code>&gt; 1</code> was ignored</td><td>Expected closing parenthesis after the condition but found '&gt;' <span class="c">(1:7–1:8)</span></td></tr>
+      <tr><td class="mono">if (x) {} else {} else {}</td><td class="was"><b>accepted</b>: the third block was silently dropped</td><td>No statement starts with 'else' <span class="c">(1:21–1:25)</span></td></tr>
+      <tr><td class="mono">let x: number = let x: number = 2;</td><td class="was">Error in operation <span class="c">(1:17–1:34)</span></td><td>Expected an expression but found 'let' <span class="c">(1:17–1:20)</span></td></tr>
+      <tr><td class="mono">let x: number = 1 +;</td><td class="was">Error in operation <span class="c">(no position)</span></td><td>Expected an expression but found ';' <span class="c">(1:20–1:21)</span></td></tr>
+      <tr><td class="mono">let y: number = 2 x = 3;</td><td class="was">Error in operation <span class="c">(1:17–1:24)</span></td><td>Expected ';' at the end of the statement but found 'x' <span class="c">(1:19–1:20)</span></td></tr>
+      <tr><td class="mono">println();</td><td class="was">Invalid token structure for println: Too few tokens <span class="c">(1:1–1:10)</span></td><td>Expected an expression but found ')' <span class="c">(1:9–1:10)</span></td></tr>
+      <tr><td class="mono">let x = 5;</td><td class="was">Expected a DATA_TYPE token but found none. <span class="c">(1:1–1:10)</span></td><td>Expected ':' after 'x' but found '=' <span class="c">(1:7–1:8)</span></td></tr>
+      <tr><td class="mono">let x: number = 5</td><td class="was">las sentencias deben finalizar con ";", "}" o "{" <span class="c">(1:1–1:18)</span></td><td>Expected ';' at the end of the statement but the code ended <span class="c">(1:18)</span></td></tr>
+      <tr><td class="mono">if (b) { } else if (c) { }</td><td class="was">las sentencias deben finalizar con ";", "}" o "{" <span class="c">(1:1–1:16)</span></td><td>Error parsing block: "else if" is not supported <span class="c">(1:17–1:19)</span></td></tr>
+      <tr><td class="mono">5;</td><td class="was">Can't handle this sentence <span class="c">(1:1–1:2)</span></td><td>No statement starts with '5' <span class="c">(1:1–1:2)</span></td></tr>
+      <tr><td class="mono">const x: number = 1; <span class="c">(1.0)</span></td><td class="was">Expected a KEYWORD token but found none. <span class="c">(1:1–1:16)</span></td><td>No statement starts with 'const' <span class="c">(1:1–1:6)</span></td></tr>
+      <tr><td class="mono">println(1 &gt; 2);</td><td class="was">Error in operation <span class="c">(1:9–1:14)</span></td><td>Expected a closing parenthesis after the expression but found '&gt;' <span class="c">(1:11–1:12)</span></td></tr>
+    </tbody>
+  </table></div>
+  <p>The pattern: before, the first four inputs were <em>accepted</em>, and the rest pointed at a whole statement or expression with a generic message. After, each error names the piece that was expected and points at the single token found in its place. <code>&lt;</code> and <code>&gt;</code> still aren't operators in the parser (the last row); adding them is two entries in a table, shown in <a href="#extend">Adding things</a>.</p>
 </section>
 
-<section id="chain">
-  <h2>Part 2 · Choosing a factory</h2>
-  <p class="sub">For each statement, <code>Parser</code> uses the first factory whose <code>canHandle</code> returns true.</p>
-  <div class="code"><pre><span class="l hl"><i>25</i>    <span class="kw">fun</span> execute(tokens: Sequence&lt;Token&gt;): Sequence&lt;ASTNode&gt; = nodesOf(StatementSplitter().split(tokens))</span><span class="l"><i>26</i></span><span class="l"><i>27</i><span class="cm">    /** Variante que materializa el resultado, para los usos que ya tienen todo en memoria. */</span></span><span class="l"><i>28</i>    <span class="kw">fun</span> execute(tokens: List&lt;Token&gt;): List&lt;ASTNode&gt; = execute(tokens.asSequence()).toList()</span><span class="l"><i>29</i></span><span class="l"><i>30</i><span class="cm">    /**</span></span><span class="l"><i>31</i><span class="cm">     * Parsea el cuerpo de un bloque, que llega con el `}` que lo cierra.</span></span><span class="l"><i>32</i><span class="cm">     *</span></span><span class="l"><i>33</i><span class="cm">     * Se distingue de [execute] porque en el nivel superior un `}` sin bloque abierto es un</span></span><span class="l"><i>34</i><span class="cm">     * error, mientras que acá es el cierre del bloque que envuelve al cuerpo: termina la</span></span><span class="l"><i>35</i><span class="cm">     * última sentencia, que por eso puede omitir el `;`.</span></span><span class="l"><i>36</i><span class="cm">     */</span></span><span class="l hl"><i>37</i>    <span class="kw">fun</span> executeBlockBody(tokens: List&lt;Token&gt;): List&lt;ASTNode&gt; =</span><span class="l hl"><i>38</i>        nodesOf(StatementSplitter(insideBlock = true).split(tokens.asSequence())).toList()</span><span class="l"><i>39</i></span><span class="l hl"><i>40</i>    <span class="kw">private</span> <span class="kw">fun</span> nodesOf(statements: Sequence&lt;List&lt;Token&gt;&gt;): Sequence&lt;ASTNode&gt; = statements.map { createNode(it) }</span><span class="l"><i>41</i></span><span class="l"><i>42</i>    <span class="kw">private</span> <span class="kw">fun</span> createNode(statement: List&lt;Token&gt;): ASTNode {</span><span class="l hl"><i>43</i>        <span class="kw">val</span> astFactory =</span><span class="l hl"><i>44</i>            determineFactory(statement)</span><span class="l hl"><i>45</i>                ?: throw ParserException(<span class="st">&quot;Can&#x27;t handle this sentence&quot;</span>, statement)</span><span class="l hl"><i>46</i>        <span class="kw">return</span> astFactory.createAST(statement)</span><span class="l"><i>47</i>    }</span><span class="l"><i>48</i></span><span class="l hl"><i>49</i>    <span class="kw">private</span> <span class="kw">fun</span> determineFactory(tokens: List&lt;Token&gt;): ASTFactory? = factories.find { it.canHandle(tokens) }</span></pre></div>
+<section id="cursor">
+  <h2>Part 1 · TokenCursor: reading in order</h2>
+  <p class="sub">The one thing every statement shares. <span class="ref">TokenCursor.kt</span></p>
+  <div class="code"><pre><span class="l"><i>26</i><span class="cm">    /** El token [offset] posiciones más adelante, sin consumirlo, o `null` si el fuente terminó antes. */</span></span><span class="l"><i>27</i>    <span class="kw">fun</span> peek(offset: Int = 0): Token? {</span><span class="l"><i>28</i>        <span class="kw">while</span> (lookahead.size &lt;= offset &amp;&amp; source.hasNext()) lookahead.addLast(source.next())</span><span class="l"><i>29</i>        <span class="kw">return</span> lookahead.getOrNull(offset)</span><span class="l"><i>30</i>    }</span><span class="l"><i>31</i></span><span class="l"><i>32</i>    <span class="kw">fun</span> isAtEnd(): Boolean = peek() == <span class="kw">null</span></span><span class="l"><i>33</i></span><span class="l"><i>34</i><span class="cm">    /** Consume el token siguiente. */</span></span><span class="l"><i>35</i>    <span class="kw">fun</span> next(): Token {</span><span class="l"><i>36</i>        <span class="kw">val</span> token = peek() ?: <span class="kw">throw</span> endOfInput(<span class="st">&quot;more code&quot;</span>)</span><span class="l"><i>37</i>        lookahead.removeFirst()</span><span class="l"><i>38</i>        lastRead = token</span><span class="l"><i>39</i>        <span class="kw">return</span> token</span><span class="l"><i>40</i>    }</span><span class="l"><i>41</i></span><span class="l"><i>42</i><span class="cm">    /** Consume el token siguiente sólo si cumple [matches]. */</span></span><span class="l"><i>43</i>    <span class="kw">fun</span> nextIf(matches: (Token) -&gt; Boolean): Token? = peek()?.takeIf(matches)?.let { next() }</span><span class="l"><i>44</i></span><span class="l"><i>45</i><span class="cm">    /**</span></span><span class="l"><i>46</i><span class="cm">     * Consume el token siguiente, que tiene que cumplir [matches]. Si no, el error dice qué se</span></span><span class="l"><i>47</i><span class="cm">     * esperaba ([what]) y apunta al token que se encontró en su lugar.</span></span><span class="l"><i>48</i><span class="cm">     */</span></span><span class="l"><i>49</i>    <span class="kw">fun</span> expect(</span><span class="l"><i>50</i>        what: String,</span><span class="l"><i>51</i>        matches: (Token) -&gt; Boolean,</span><span class="l"><i>52</i>    ): Token {</span><span class="l"><i>53</i>        <span class="kw">val</span> token = peek() ?: <span class="kw">throw</span> endOfInput(what)</span><span class="l hl"><i>54</i>        <span class="kw">if</span> (!matches(token)) <span class="kw">throw</span> ParserException(<span class="st">&quot;Expected $what but found &#x27;${token.value}&#x27;&quot;</span>, listOf(token))</span><span class="l"><i>55</i>        <span class="kw">return</span> next()</span><span class="l"><i>56</i>    }</span></pre></div>
   <ul class="points">
-    <li><strong><code>execute(Sequence)</code></strong> (:25) is the real entry point. <code>execute(List)</code> (:28) just wraps it for callers that already have everything in memory.</li>
-    <li><strong><code>executeBlockBody</code></strong> (:37–38) is the same thing with <code>insideBlock = true</code>. <code>ConditionalFactory</code> calls it for block bodies.</li>
-    <li><strong>Nothing matches</strong> → <em>"Can't handle this sentence"</em>, spanning the whole statement (:45–49).</li>
+    <li><strong><code>peek(offset)</code></strong> looks ahead without consuming. Only <code>AssignmentStatement</code> looks two tokens ahead (<code>peek(1)</code>); everything else looks at one.</li>
+    <li><strong><code>expect(what) { … }</code></strong> is where most parser errors come from (:54). The message is always <em>"Expected <code>what</code> but found '<code>token</code>'"</em>, positioned at the token found, so the statement only has to say what it wanted.</li>
+    <li><strong><code>nextIf</code></strong> consumes only if the token matches, and returns <code>null</code> otherwise. It's how optional pieces are read: the <code>=</code> of a declaration, the <code>else</code> of an <code>if</code>.</li>
   </ul>
 
-  <h3>Why the order matters: real <code>canHandle</code> answers</h3>
+  <h3>Ending a statement</h3>
+  <div class="code"><pre><span class="l"><i>59</i><span class="cm">     * Consume el `;` que termina una sentencia.</span></span><span class="l"><i>60</i><span class="cm">     *</span></span><span class="l"><i>61</i><span class="cm">     * Dentro de un bloque, la última sentencia puede omitirlo: el `}` que cierra el bloque la</span></span><span class="l"><i>62</i><span class="cm">     * termina igual, y no se consume porque es del bloque.</span></span><span class="l"><i>63</i><span class="cm">     */</span></span><span class="l"><i>64</i>    <span class="kw">fun</span> endStatement() {</span><span class="l"><i>65</i>        <span class="kw">if</span> (nextIf { it.endsStatement } != <span class="kw">null</span>) <span class="kw">return</span></span><span class="l hl"><i>66</i>        <span class="kw">if</span> (blockDepth &gt; 0 &amp;&amp; peek()?.closesBlock == <span class="kw">true</span>) <span class="kw">return</span></span><span class="l"><i>67</i>        <span class="kw">val</span> found = peek() ?: <span class="kw">throw</span> endOfInput(<span class="st">&quot;&#x27;;&#x27; at the end of the statement&quot;</span>)</span><span class="l"><i>68</i>        <span class="kw">throw</span> ParserException(<span class="st">&quot;Expected &#x27;;&#x27; at the end of the statement but found &#x27;${found.value}&#x27;&quot;</span>, listOf(found))</span><span class="l"><i>69</i>    }</span></pre></div>
+  <p>Inside a block, the last statement may omit its <code>;</code>: the <code>}</code> ends it, and isn't consumed because it belongs to the block (:66). At the top level, the same <code>}</code> is an error. <code>blockDepth</code> goes up and down in <code>Grammar.parseBlock</code>.</p>
+  <p>When the code ends where something was expected, the error goes at the end of the last token read (<span class="ref">TokenCursor.kt:81–84</span>). That's why <code>let x: number = 5</code> reports column 18, right after the <code>5</code>.</p>
+
+  <h3>Laziness</h3>
+  <div class="code"><pre><span class="l"><i>30</i>    <span class="kw">fun</span> execute(tokens: Sequence&lt;Token&gt;): Sequence&lt;ASTNode&gt; =</span><span class="l"><i>31</i>        sequence {</span><span class="l"><i>32</i>            <span class="kw">val</span> cursor = TokenCursor(tokens.iterator())</span><span class="l"><i>33</i>            <span class="kw">if</span> (cursor.isAtEnd()) <span class="kw">throw</span> ParserException(<span class="st">&quot;Error: No valid code.&quot;</span>)</span><span class="l"><i>34</i>            <span class="kw">while</span> (!cursor.isAtEnd()) {</span><span class="l hl"><i>35</i>                yield(grammar.parseStatement(cursor))</span><span class="l"><i>36</i>            }</span><span class="l"><i>37</i>        }</span></pre></div>
+  <p>A statement is read only when the consumer asks for the next node. The cursor holds at most two tokens ahead, so a source that doesn't fit in memory can still be traversed. <code>StreamingPipelineTest</code> measures it: the first statement reads at most 2 lines, five statements at most 6, and a huge source is counted end to end without holding it.</p>
+  <p>The one cost: an <code>if</code> without <code>else</code> isn't returned until the token after its <code>}</code> has been seen, because that token decides whether an <code>else</code> follows.</p>
+</section>
+
+<section id="grammar">
+  <h2>Part 2 · Grammar: choosing a statement</h2>
+  <p class="sub">The statements of a version, and the rules for reading them anywhere. <span class="ref">Grammar.kt</span></p>
+  <div class="code"><pre><span class="l"><i>19</i><span class="cm">    /** Lee la sentencia que empieza en el cursor, sea cual sea. */</span></span><span class="l"><i>20</i>    <span class="kw">fun</span> parseStatement(cursor: TokenCursor): ASTNode {</span><span class="l"><i>21</i>        <span class="kw">val</span> first = cursor.peek() ?: <span class="kw">throw</span> ParserException(<span class="st">&quot;Expected a statement but the code ended&quot;</span>)</span><span class="l"><i>22</i>        <span class="kw">if</span> (first.closesBlock) <span class="kw">throw</span> ParserException(<span class="st">&quot;se encontró un \&quot;}\&quot; que no cierra ningún bloque&quot;</span>, listOf(first))</span><span class="l"><i>23</i></span><span class="l hl"><i>24</i>        <span class="kw">val</span> candidates = statements.filter { it.startsAt(cursor) }</span><span class="l hl"><i>25</i>        <span class="kw">val</span> statement =</span><span class="l hl"><i>26</i>            <span class="kw">when</span> (candidates.size) {</span><span class="l hl"><i>27</i>                0 -&gt; <span class="kw">throw</span> ParserException(<span class="st">&quot;No statement starts with &#x27;${first.value}&#x27;&quot;</span>, listOf(first))</span><span class="l hl"><i>28</i>                1 -&gt; candidates.single()</span><span class="l hl"><i>29</i>                <span class="kw">else</span> -&gt; error(<span class="st">&quot;Ambiguous grammar: ${candidates.joinToString { it::class.simpleName.orEmpty() }} all start here&quot;</span>)</span><span class="l"><i>30</i>            }</span><span class="l"><i>31</i>        <span class="kw">return</span> statement.parse(cursor, this)</span><span class="l"><i>32</i>    }</span></pre></div>
+  <ul class="points">
+    <li><strong>A stray <code>}</code></strong> is checked first (:22): inside a block, <code>parseBlock</code> stops before calling this, so a <code>}</code> reaching here closes nothing.</li>
+    <li><strong>No candidate</strong> (:27) gives <em>"No statement starts with '…'"</em> at the first token.</li>
+    <li><strong>More than one</strong> (:29) is an <code>IllegalStateException</code>, not a <code>ParserException</code>: it's not the user's code that's wrong, it's the grammar. A test registers two declarations to prove it's caught.</li>
+  </ul>
+
+  <h3>Who answers yes</h3>
   <div class="tablewrap"><table class="matrix">
-    <thead><tr><th>Statement (1.1)</th><th class="f">Cond.</th><th class="f">Println</th><th class="f">Decl.</th><th class="f">Assig.</th><th class="f">Func.</th></tr></thead>
+    <thead><tr><th>Next tokens</th><th class="f">Decl</th><th class="f">Assign</th><th class="f">Println</th><th class="f">Call</th><th class="f">If</th><th>Result</th></tr></thead>
     <tbody>
-      <tr><td class="mono">if (b) { let x: number = 1; } else { x = 2; }</td><td class="w">yes</td><td class="n">no</td><td class="y">yes</td><td class="y">yes</td><td class="n">no</td></tr>
-      <tr><td class="mono">println("Result: " + c);</td><td class="n">no</td><td class="w">yes</td><td class="n">no</td><td class="n">no</td><td class="y">yes</td></tr>
-      <tr><td class="mono">let c: number = a / b;</td><td class="n">no</td><td class="n">no</td><td class="w">yes</td><td class="y">yes</td><td class="n">no</td></tr>
-      <tr><td class="mono">let n: number = readInput("n?");</td><td class="n">no</td><td class="n">no</td><td class="w">yes</td><td class="y">yes</td><td class="y">yes</td></tr>
-      <tr><td class="mono">a = a / b;</td><td class="n">no</td><td class="n">no</td><td class="n">no</td><td class="w">yes</td><td class="n">no</td></tr>
-      <tr><td class="mono">x = readEnv("HOME");</td><td class="n">no</td><td class="n">no</td><td class="n">no</td><td class="w">yes</td><td class="y">yes</td></tr>
-      <tr><td class="mono">5;</td><td class="n">no</td><td class="n">no</td><td class="n">no</td><td class="n">no</td><td class="n">no</td></tr>
+      <tr><td class="mono">let x: number = 5;</td><td class="w">yes</td><td class="n">no</td><td class="n">no</td><td class="n">no</td><td class="n">no</td><td>a KEYWORD starts it</td></tr>
+      <tr><td class="mono">x = 5;</td><td class="n">no</td><td class="w">yes</td><td class="n">no</td><td class="n">no</td><td class="n">no</td><td>IDENTIFIER, then <code>=</code></td></tr>
+      <tr><td class="mono">println(x);</td><td class="n">no</td><td class="n">no</td><td class="w">yes</td><td class="n">no</td><td class="n">no</td><td>the println function</td></tr>
+      <tr><td class="mono">readInput("n?");</td><td class="n">no</td><td class="n">no</td><td class="n">no</td><td class="w">yes</td><td class="n">no</td><td>a function that isn't println</td></tr>
+      <tr><td class="mono">if (b) { … }</td><td class="n">no</td><td class="n">no</td><td class="n">no</td><td class="n">no</td><td class="w">yes</td><td>CONDITIONAL <code>if</code> (1.1 only)</td></tr>
+      <tr><td class="mono">x 5;</td><td class="n">no</td><td class="n">no</td><td class="n">no</td><td class="n">no</td><td class="n">no</td><td class="none">No statement starts with 'x'</td></tr>
+      <tr><td class="mono">else { … }</td><td class="n">no</td><td class="n">no</td><td class="n">no</td><td class="n">no</td><td class="n">no</td><td class="none">No statement starts with 'else'</td></tr>
     </tbody>
   </table></div>
-  <p>Shaded cells are the factory that actually builds the node. Each <code>canHandle</code> is a one-line check for the presence of a token (<code>if</code>, a leading <code>println</code>, a KEYWORD, a <code>=</code>, a FUNCTION), so several factories often say yes, and the list order breaks the tie:</p>
-  <ul class="points">
-    <li><strong>Conditional first:</strong> an <code>if</code> statement contains declarations and assignments in its blocks.</li>
-    <li><strong>Println before Function:</strong> <code>println</code> is itself a FUNCTION token.</li>
-    <li><strong>Declaration before Assignation:</strong> <code>let c: number = …</code> contains a <code>=</code>.</li>
-    <li><strong>Function last:</strong> a <code>readInput</code> call nested in a declaration or assignment must go to that factory. <code>FunctionFactory</code> only builds a call that stands alone.</li>
-  </ul>
-  <div class="code"><pre><span class="l"><i>11</i>object ParserFactory {</span><span class="l"><i>12</i><span class="cm">    /** Las sentencias que la versión sabe construir. 1.1 es 1.0 más el `if`, que va primero. */</span></span><span class="l hl"><i>13</i>    <span class="kw">fun</span> factoriesFor(version: Version): List&lt;ASTFactory&gt; =</span><span class="l hl"><i>14</i>        <span class="kw">when</span> (version) {</span><span class="l hl"><i>15</i>            Version.V1_0 -&gt; listOf(PrintlnFactory(), DeclarationFactory(), AssignationFactory(), FunctionFactory())</span><span class="l hl"><i>16</i>            Version.V1_1 -&gt; listOf(ConditionalFactory { Parser.forVersion(Version.V1_1) }) + factoriesFor(Version.V1_0)</span><span class="l"><i>17</i>        }</span><span class="l"><i>18</i>}</span></pre></div>
-  <p>The version is nothing more than which list you get. 1.0 is the same list without <code>ConditionalFactory</code>, so an <code>if</code> reaching the 1.0 parser has no factory to build it.</p>
+  <p>Every row has at most one yes, and that's what the ambiguity check enforces. Compare the old chain: for <code>let x: number = 5;</code> both the declaration and the assignment factory said they could handle it (there's a KEYWORD, and there's a <code>=</code>), and only the list order picked the right one.</p>
+
+  <h3>Blocks reuse the grammar</h3>
+  <div class="code"><pre><span class="l"><i>41</i>    <span class="kw">fun</span> parseBlock(cursor: TokenCursor): BlockNode {</span><span class="l"><i>42</i>        <span class="kw">val</span> open = cursor.expect(<span class="st">&quot;&#x27;{&#x27;&quot;</span>) { it.opensBlock }</span><span class="l"><i>43</i>        cursor.enterBlock()</span><span class="l"><i>44</i>        <span class="kw">val</span> body = mutableListOf&lt;ASTNode&gt;()</span><span class="l"><i>45</i>        <span class="kw">while</span> (cursor.peek()?.closesBlock == <span class="kw">false</span>) {</span><span class="l hl"><i>46</i>            body.add(parseStatement(cursor))</span><span class="l"><i>47</i>        }</span><span class="l hl"><i>48</i>        <span class="kw">if</span> (cursor.isAtEnd()) <span class="kw">throw</span> ParserException(<span class="st">&quot;Expected &#x27;}&#x27; to close this block but the code ended&quot;</span>, listOf(open))</span><span class="l"><i>49</i>        cursor.next()</span><span class="l"><i>50</i>        cursor.exitBlock()</span><span class="l"><i>51</i>        <span class="kw">return</span> BlockNode(body, body.firstOrNull()?.position ?: open.getPosition())</span><span class="l"><i>52</i>    }</span></pre></div>
+  <p>The body is read with <code>parseStatement</code>, the same function as the top level, so nested blocks are plain recursion. There's no sub-parser and no <code>insideBlock</code> mode: the cursor's <code>blockDepth</code> is all that changes. A block that never closes is reported at its <code>{</code> (:48), because that's the brace missing its partner.</p>
+
+  <h3>The version is a list</h3>
+  <div class="code"><pre><span class="l"><i>55</i><span class="cm">        /** 1.1 es 1.0 más el `if`. */</span></span><span class="l"><i>56</i>        <span class="kw">fun</span> forVersion(version: Version): Grammar = Grammar(statementsFor(version))</span><span class="l"><i>57</i></span><span class="l"><i>58</i>        <span class="kw">private</span> <span class="kw">fun</span> statementsFor(version: Version): List&lt;StatementParser&gt; =</span><span class="l"><i>59</i>            <span class="kw">when</span> (version) {</span><span class="l"><i>60</i>                Version.V1_0 -&gt; listOf(DeclarationStatement(), AssignmentStatement(), PrintlnStatement(), CallStatement())</span><span class="l hl"><i>61</i>                Version.V1_1 -&gt; statementsFor(Version.V1_0) + IfStatement()</span><span class="l"><i>62</i>            }</span></pre></div>
+  <p>The <code>when</code> has no <code>else</code>, so adding <code>V1_2</code> to the enum is a compile error here until the new version's list is written.</p>
 </section>
 
-<section id="factories">
-  <h2>Part 3 · The factories</h2>
-  <p class="sub">Each receives one complete statement, without its <code>;</code>. The trees below were printed from the jar; <code>@row:col</code> is the stored position.</p>
+<section id="statements">
+  <h2>Part 3 · The statements</h2>
+  <p class="sub">Each implements <code>StatementParser</code>: <code>startsAt</code> looks at the start without consuming, and <code>parse</code> consumes the whole statement. <span class="ref">StatementParser.kt</span></p>
 
-  <h3 class="part">DeclarationFactory</h3>
-  <div class="code"><pre><span class="l"><i>14</i>    <span class="kw">override</span> <span class="kw">fun</span> createAST(tokens: List&lt;Token&gt;): ASTNode {</span><span class="l hl"><i>15</i>        <span class="kw">val</span> keywordToken =</span><span class="l hl"><i>16</i>            tokens.find { it.getType() == TokenType.KEYWORD }</span><span class="l hl"><i>17</i>                ?: throw ParserException(<span class="st">&quot;Expected a KEYWORD token but found none.&quot;</span>, tokens)</span><span class="l hl"><i>18</i>        <span class="kw">val</span> identifierToken =</span><span class="l hl"><i>19</i>            tokens.find { it.getType() == TokenType.IDENTIFIER }</span><span class="l hl"><i>20</i>                ?: throw ParserException(<span class="st">&quot;Expected an IDENTIFIER token but found none.&quot;</span>, tokens)</span><span class="l hl"><i>21</i>        <span class="kw">val</span> dataTypeToken =</span><span class="l hl"><i>22</i>            tokens.find { it.getType() == TokenType.DATA_TYPE }</span><span class="l hl"><i>23</i>                ?: throw ParserException(<span class="st">&quot;Expected a DATA_TYPE token but found none.&quot;</span>, tokens)</span><span class="l hl"><i>24</i>        <span class="kw">val</span> dataType =</span><span class="l hl"><i>25</i>            DataType.named(dataTypeToken.value)</span><span class="l hl"><i>26</i>                ?: throw ParserException(<span class="st">&quot;Unknown data type ${dataTypeToken.value}&quot;</span>, tokens)</span><span class="l"><i>27</i></span><span class="l hl"><i>28</i>        <span class="kw">val</span> expressionTokens = expressionTokensOf(tokens)</span><span class="l hl"><i>29</i>        <span class="kw">val</span> expression = expressionTokens?.let { ExpressionParser.parse(it) } ?: NilNode</span><span class="l"><i>30</i></span><span class="l hl"><i>31</i>        <span class="kw">if</span> (expressionTokens != <span class="kw">null</span> &amp;&amp; expressionTokens.none { it.namesFunction }) {</span><span class="l hl"><i>32</i>            rejectLiteralsOfAnotherType(dataType, expressionTokens)</span><span class="l hl"><i>33</i>        }</span><span class="l"><i>34</i></span><span class="l"><i>35</i>        <span class="kw">return</span> DeclarationNode(</span><span class="l"><i>36</i>            keyword = keywordToken.value,</span><span class="l"><i>37</i>            id = identifierToken.value,</span><span class="l"><i>38</i>            dataType = dataType,</span><span class="l"><i>39</i>            expression = expression,</span><span class="l hl"><i>40</i>            position = identifierToken.getPosition(),</span><span class="l"><i>41</i>        )</span><span class="l"><i>42</i>    }</span><span class="l"><i>43</i></span><span class="l"><i>44</i>    <span class="kw">override</span> <span class="kw">fun</span> canHandle(tokens: List&lt;Token&gt;): Boolean = tokens.any { it.getType() == TokenType.KEYWORD }</span><span class="l"><i>45</i></span><span class="l"><i>46</i><span class="cm">    /** Lo que sigue al `=`, o `null` si la declaración no trae valor: `let x: number;`. */</span></span><span class="l"><i>47</i>    <span class="kw">private</span> <span class="kw">fun</span> expressionTokensOf(tokens: List&lt;Token&gt;): List&lt;Token&gt;? {</span><span class="l"><i>48</i>        <span class="kw">val</span> assignationIndex = tokens.indexOfFirst { it.getType() == TokenType.ASSIGNATION }</span><span class="l"><i>49</i>        <span class="kw">if</span> (assignationIndex &lt; 0) <span class="kw">return</span> <span class="kw">null</span></span><span class="l hl"><i>50</i>        <span class="kw">return</span> tokens.subList(assignationIndex + 1, tokens.size).ifEmpty {</span><span class="l hl"><i>51</i>            throw ParserException(<span class="st">&quot;Expected an expression after =&quot;</span>, tokens)</span><span class="l hl"><i>52</i>        }</span><span class="l"><i>53</i>    }</span></pre></div>
+  <h3 class="part">DeclarationStatement</h3>
+  <div class="code"><pre><span class="l"><i>23</i><span class="kw">class</span> DeclarationStatement : StatementParser {</span><span class="l"><i>24</i><span class="cm">    /** Empieza con una keyword de declaración. Cuáles hay (`let`, `const`) lo decide el vocabulario de la versión. */</span></span><span class="l"><i>25</i>    <span class="kw">override</span> <span class="kw">fun</span> startsAt(cursor: TokenCursor): Boolean = cursor.peek()?.getType() == TokenType.KEYWORD</span><span class="l"><i>26</i></span><span class="l"><i>27</i>    <span class="kw">override</span> <span class="kw">fun</span> parse(</span><span class="l"><i>28</i>        cursor: TokenCursor,</span><span class="l"><i>29</i>        grammar: Grammar,</span><span class="l"><i>30</i>    ): ASTNode {</span><span class="l"><i>31</i>        <span class="kw">val</span> keyword = cursor.next()</span><span class="l hl"><i>32</i>        <span class="kw">val</span> name = cursor.expect(<span class="st">&quot;a variable name after &#x27;${keyword.value}&#x27;&quot;</span>) { it.getType() == TokenType.IDENTIFIER }</span><span class="l hl"><i>33</i>        cursor.expect(<span class="st">&quot;&#x27;:&#x27; after &#x27;${name.value}&#x27;&quot;</span>) { it.getType() == TokenType.DECLARATOR }</span><span class="l hl"><i>34</i>        <span class="kw">val</span> typeToken = cursor.expect(<span class="st">&quot;a type after &#x27;:&#x27;&quot;</span>) { it.getType() == TokenType.DATA_TYPE }</span><span class="l"><i>35</i>        <span class="kw">val</span> dataType =</span><span class="l"><i>36</i>            DataType.named(typeToken.value)</span><span class="l"><i>37</i>                ?: <span class="kw">throw</span> ParserException(<span class="st">&quot;Unknown data type ${typeToken.value}&quot;</span>, listOf(typeToken))</span><span class="l"><i>38</i></span><span class="l hl"><i>39</i>        <span class="kw">val</span> hasValue = cursor.nextIf { it.getType() == TokenType.ASSIGNATION } != <span class="kw">null</span></span><span class="l"><i>40</i>        <span class="kw">val</span> expression = <span class="kw">if</span> (hasValue) grammar.parseExpression(cursor) <span class="kw">else</span> NilNode</span><span class="l"><i>41</i>        cursor.endStatement()</span><span class="l"><i>42</i></span><span class="l"><i>43</i>        rejectLiteralsOfAnotherType(dataType, expression)</span><span class="l"><i>44</i>        <span class="kw">return</span> DeclarationNode(</span><span class="l"><i>45</i>            keyword = keyword.value,</span><span class="l"><i>46</i>            id = name.value,</span><span class="l"><i>47</i>            dataType = dataType,</span><span class="l"><i>48</i>            expression = expression,</span><span class="l"><i>49</i>            position = name.getPosition(),</span><span class="l"><i>50</i>        )</span><span class="l"><i>51</i>    }</span></pre></div>
   <ul class="points">
-    <li><strong>Find by type, not by index</strong> (:15–23): the keyword, identifier and data type are located with <code>find</code>. A missing one gives a specific message.</li>
-    <li><strong>The type becomes a <code>DataType</code></strong> (:24–26). The token's text is looked up once, and from then on the parser and the interpreter compare enum values, not strings.</li>
-    <li><strong>The expression is everything after the ASSIGNATION token</strong> (:47–52), and <code>ExpressionParser</code> turns it into a tree (:29). With no <code>=</code>, the expression is <code>NilNode</code>, which is how <code>let x: number;</code> is represented. A <code>=</code> with nothing after it is an error (:50–52).</li>
-    <li><strong>Position = the identifier</strong> (:40), so errors about the declaration point at the variable's name.</li>
-  </ul>
-  <div class="code"><pre><span class="l"><i>55</i><span class="cm">    /** Un string admite números y booleanos concatenados; los otros tipos, sólo literales propios. */</span></span><span class="l"><i>56</i>    <span class="kw">private</span> <span class="kw">fun</span> rejectLiteralsOfAnotherType(</span><span class="l"><i>57</i>        dataType: DataType,</span><span class="l"><i>58</i>        expressionTokens: List&lt;Token&gt;,</span><span class="l"><i>59</i>    ) {</span><span class="l hl"><i>60</i>        <span class="kw">val</span> literalTypes = expressionTokens.mapNotNull { literalTypeOf(it) }.toSet()</span><span class="l hl"><i>61</i>        <span class="kw">val</span> hasLiteralsOfAnotherType = (literalTypes - dataType).isNotEmpty()</span><span class="l hl"><i>62</i>        <span class="kw">val</span> concatenatesIntoString = dataType == DataType.STRING &amp;&amp; DataType.STRING <span class="kw">in</span> literalTypes</span><span class="l hl"><i>63</i>        <span class="kw">if</span> (hasLiteralsOfAnotherType &amp;&amp; !concatenatesIntoString) {</span><span class="l hl"><i>64</i>            throw ParserException(<span class="st">&quot;declared data type ${dataType.keyword} is inconsistent with the expression&quot;</span>, expressionTokens)</span><span class="l"><i>65</i>        }</span><span class="l"><i>66</i>    }</span><span class="l"><i>67</i></span><span class="l"><i>68</i>    <span class="kw">private</span> <span class="kw">fun</span> literalTypeOf(token: Token): DataType? =</span><span class="l"><i>69</i>        <span class="kw">when</span> (token.getType()) {</span><span class="l"><i>70</i>            TokenType.NUMBERLITERAL -&gt; DataType.NUMBER</span><span class="l"><i>71</i>            TokenType.STRINGLITERAL -&gt; DataType.STRING</span><span class="l"><i>72</i>            TokenType.BOOLEANLITERAL -&gt; DataType.BOOLEAN</span><span class="l"><i>73</i>            <span class="kw">else</span> -&gt; <span class="kw">null</span></span><span class="l"><i>74</i>        }</span></pre></div>
-  <p><strong>The static type check only looks at literals.</strong> A literal of another type is an error (:60–61), except in a <code>string</code> that already has a string literal (:62), because <code>"a" + 1</code> is still a string. <code>literalTypeOf</code> (:68–74) is the only place that relates a literal token to its <code>DataType</code>. The types of identifiers aren't known until run time, so the interpreter checks those. Calls to <code>readInput</code>/<code>readEnv</code> are skipped entirely (:31–33), since their type comes from the variable they're assigned to.</p>
-<div class="pair">
-<div><h5>let c: number = a / b;</h5><pre class="tree">Declaration let c: number <span class="c">@0:4</span>
-  Binary '/' <span class="c">@0:18</span>
-    Literal IDENTIFIER a <span class="c">@0:16</span>
-    Literal IDENTIFIER b <span class="c">@0:20</span></pre></div>
-<div><h5>let n: number = readInput("n?");</h5><pre class="tree">Declaration let n: number <span class="c">@0:4</span>
-  Function readInput <span class="c">@0:16</span>
-    Literal STRINGLITERAL n? <span class="c">@0:26</span>
-
-<span class="c">let x: number;  →  Declaration … NilNode</span></pre></div>
-</div>
-
-  <h3 class="part">AssignationFactory</h3>
-  <div class="code"><pre><span class="l"><i>11</i>    <span class="kw">override</span> <span class="kw">fun</span> createAST(tokens: List&lt;Token&gt;): ASTNode {</span><span class="l hl"><i>12</i>        <span class="kw">val</span> assignationIndex = tokens.indexOfFirst { it.getType() == TokenType.ASSIGNATION }</span><span class="l hl"><i>13</i>        <span class="kw">if</span> (assignationIndex &lt; 0) throw ParserException(<span class="st">&quot;Assignation token not found&quot;</span>, tokens)</span><span class="l"><i>14</i>        <span class="kw">val</span> assignationToken = tokens[assignationIndex]</span><span class="l"><i>15</i></span><span class="l hl"><i>16</i>        <span class="kw">val</span> target = targetOf(tokens.subList(0, assignationIndex), tokens)</span><span class="l hl"><i>17</i>        <span class="kw">val</span> expressionTokens =</span><span class="l hl"><i>18</i>            tokens.subList(assignationIndex + 1, tokens.size).ifEmpty {</span><span class="l hl"><i>19</i>                throw ParserException(<span class="st">&quot;Expected an expression after =&quot;</span>, tokens)</span><span class="l hl"><i>20</i>            }</span><span class="l"><i>21</i></span><span class="l"><i>22</i>        <span class="kw">return</span> AssignationNode(</span><span class="l hl"><i>23</i>            id = target,</span><span class="l hl"><i>24</i>            expression = ExpressionParser.parse(expressionTokens),</span><span class="l"><i>25</i>            position = assignationToken.getPosition(),</span><span class="l"><i>26</i>        )</span><span class="l"><i>27</i>    }</span><span class="l"><i>28</i></span><span class="l"><i>29</i><span class="cm">    /**</span></span><span class="l"><i>30</i><span class="cm">     * El nombre que recibe el valor. Varios tokens antes del `=` sólo podrían ser una declaración,</span></span><span class="l"><i>31</i><span class="cm">     * y sin keyword no lo es: así se rechaza `const x: number = 1` en 1.0, donde `const` no existe.</span></span><span class="l"><i>32</i><span class="cm">     */</span></span><span class="l"><i>33</i>    <span class="kw">private</span> <span class="kw">fun</span> targetOf(</span><span class="l"><i>34</i>        leftTokens: List&lt;Token&gt;,</span><span class="l"><i>35</i>        tokens: List&lt;Token&gt;,</span><span class="l"><i>36</i>    ): String =</span><span class="l hl"><i>37</i>        <span class="kw">when</span> (leftTokens.size) {</span><span class="l hl"><i>38</i>            0 -&gt; throw ParserException(<span class="st">&quot;Invalid left side of assignment&quot;</span>, tokens)</span><span class="l hl"><i>39</i>            1 -&gt; leftTokens.single().value</span><span class="l hl"><i>40</i>            <span class="kw">else</span> -&gt; throw ParserException(<span class="st">&quot;Expected a KEYWORD token but found none.&quot;</span>, leftTokens)</span><span class="l"><i>41</i>        }</span><span class="l"><i>42</i></span><span class="l"><i>43</i>    <span class="kw">override</span> <span class="kw">fun</span> canHandle(tokens: List&lt;Token&gt;): Boolean = tokens.any { it.getType() == TokenType.ASSIGNATION }</span><span class="l"><i>44</i>}</span></pre></div>
-  <ul class="points">
-    <li><strong>Split at the <code>=</code></strong> (:12–18): the left side is what comes before it, the right side what comes after.</li>
-    <li><strong>The right side is an expression</strong> (:24), handed to <code>ExpressionParser</code> like every other. An empty one is an error (:17–20), with the same check and message as a declaration without a value.</li>
-    <li><strong>The left side must be one name</strong> (:37–41). Several tokens before the <code>=</code> could only be a declaration, and without a keyword it isn't one. That's how 1.0 rejects <code>const x: number = 1</code>, where <code>const</code> is just an identifier (:40).</li>
-    <li><strong>Position = the <code>=</code> token</strong> (:25). <code>a = 5;</code> gives <code>Assignation a @0:2</code>.</li>
+    <li>It reads the pieces in the order they're written: keyword, name, <code>:</code>, type, then an optional <code>=</code> and expression. A missing piece fails at the token found instead.</li>
+    <li><code>startsAt</code> checks only the token <em>type</em> KEYWORD. Which words are keywords (<code>let</code>, plus <code>const</code> in 1.1) is the lexer's vocabulary, so a new keyword needs no change here.</li>
+    <li>After reading, <code>rejectLiteralsOfAnotherType</code> (<span class="ref">DeclarationStatement.kt:57</span>) rejects <code>let x: number = "hi";</code> at the literal. It skips expressions with a call, because <code>readInput</code>'s result has no type until it runs.</li>
+    <li>The node is positioned at the name, so <em>"La variable 'x' ya ha sido declarada"</em> underlines <code>x</code>.</li>
   </ul>
 
-  <h3 class="part">PrintlnFactory</h3>
-  <div class="code"><pre><span class="l"><i>13</i>    <span class="kw">override</span> <span class="kw">fun</span> createAST(tokens: List&lt;Token&gt;): ASTNode {</span><span class="l hl"><i>14</i>        <span class="kw">if</span> (tokens.size &lt; MIN_PRINTLN_TOKENS) {</span><span class="l hl"><i>15</i>            throw ParserException(<span class="st">&quot;Invalid token structure for println: Too few tokens&quot;</span>, tokens)</span><span class="l hl"><i>16</i>        }</span><span class="l"><i>17</i></span><span class="l hl"><i>18</i>        <span class="kw">val</span> openParenIndex = tokens.indexOfFirst { it.opensParenthesis }</span><span class="l hl"><i>19</i>        <span class="kw">val</span> closeParenIndex = tokens.indexOfLast { it.closesParenthesis }</span><span class="l"><i>20</i></span><span class="l"><i>21</i>        <span class="kw">if</span> (openParenIndex == -1 || closeParenIndex == -1 || openParenIndex &gt;= closeParenIndex) {</span><span class="l"><i>22</i>            throw ParserException(<span class="st">&quot;Invalid token structure for println: Missing or misordered parentheses&quot;</span>, tokens)</span><span class="l"><i>23</i>        }</span><span class="l"><i>24</i></span><span class="l hl"><i>25</i>        <span class="kw">val</span> expressionTokens = tokens.subList(openParenIndex + 1, closeParenIndex)</span><span class="l"><i>26</i></span><span class="l"><i>27</i>        <span class="kw">if</span> (expressionTokens.isEmpty()) {</span><span class="l"><i>28</i>            throw ParserException(<span class="st">&quot;Cannot create AST for println from an empty expression&quot;</span>, tokens)</span><span class="l"><i>29</i>        }</span><span class="l"><i>30</i></span><span class="l hl"><i>31</i>        <span class="kw">return</span> PrintNode(ExpressionParser.parse(expressionTokens), tokens[0].getPosition())</span><span class="l"><i>32</i>    }</span></pre></div>
+  <h3 class="part">AssignmentStatement</h3>
+  <div class="code"><pre><span class="l"><i>16</i><span class="kw">class</span> AssignmentStatement : StatementParser {</span><span class="l"><i>17</i><span class="cm">    /**</span></span><span class="l"><i>18</i><span class="cm">     * Empieza con un nombre de variable seguido de `=`. Es la única sentencia que mira dos tokens</span></span><span class="l"><i>19</i><span class="cm">     * por delante ([TokenCursor.peek] con offset 1) y sigue sin consumir nada.</span></span><span class="l"><i>20</i><span class="cm">     *</span></span><span class="l"><i>21</i><span class="cm">     * Con el nombre solo no alcanza para saber que es una asignación: el `=` es lo que la</span></span><span class="l"><i>22</i><span class="cm">     * distingue. Si mañana se agrega otra sentencia que empiece con un nombre (por ejemplo</span></span><span class="l"><i>23</i><span class="cm">     * `x++;`), las dos no chocan. Por lo mismo, `x 5;` no es de ninguna sentencia y da</span></span><span class="l"><i>24</i><span class="cm">     * &quot;No statement starts with &#x27;x&#x27;&quot;.</span></span><span class="l"><i>25</i><span class="cm">     */</span></span><span class="l"><i>26</i>    <span class="kw">override</span> <span class="kw">fun</span> startsAt(cursor: TokenCursor): Boolean =</span><span class="l"><i>27</i>        cursor.peek()?.getType() == TokenType.IDENTIFIER &amp;&amp; cursor.peek(1)?.getType() == TokenType.ASSIGNATION</span><span class="l"><i>28</i></span><span class="l"><i>29</i><span class="cm">    /**</span></span><span class="l"><i>30</i><span class="cm">     * Consume el nombre, el `=`, la expresión y el `;`, y devuelve un [AssignationNode] ubicado</span></span><span class="l"><i>31</i><span class="cm">     * en el `=`.</span></span><span class="l"><i>32</i><span class="cm">     *</span></span><span class="l"><i>33</i><span class="cm">     * El `=` se pide con `expect` aunque [startsAt] ya lo vio: [parse] no supone que alguien</span></span><span class="l"><i>34</i><span class="cm">     * llamó antes a [startsAt], y el token hace falta igual para la posición del nodo.</span></span><span class="l"><i>35</i><span class="cm">     *</span></span><span class="l"><i>36</i><span class="cm">     * Errores típicos: `x = ;` → &quot;Expected an expression but found &#x27;;&#x27;&quot; (del ExpressionParser);</span></span><span class="l"><i>37</i><span class="cm">     * `x = 2` al final del archivo → &quot;Expected &#x27;;&#x27; at the end of the statement but the code ended&quot;.</span></span><span class="l"><i>38</i><span class="cm">     */</span></span><span class="l"><i>39</i>    <span class="kw">override</span> <span class="kw">fun</span> parse(</span><span class="l"><i>40</i>        cursor: TokenCursor,</span><span class="l"><i>41</i>        grammar: Grammar,</span><span class="l"><i>42</i>    ): ASTNode {</span><span class="l"><i>43</i>        <span class="kw">val</span> id = cursor.next()</span><span class="l"><i>44</i>        <span class="kw">val</span> assignation = cursor.expect(<span class="st">&quot;&#x27;=&#x27; after &#x27;${id.value}&#x27;&quot;</span>) { it.getType() == TokenType.ASSIGNATION }</span><span class="l"><i>45</i>        <span class="kw">val</span> expression = grammar.parseExpression(cursor)</span><span class="l"><i>46</i>        cursor.endStatement()</span><span class="l"><i>47</i>        <span class="kw">return</span> AssignationNode(id.value, expression, position = assignation.getPosition())</span><span class="l"><i>48</i>    }</span><span class="l"><i>49</i>}</span></pre></div>
   <ul class="points">
-    <li><strong>At least 4 tokens</strong> (:14–16): <code>println</code>, <code>(</code>, something, <code>)</code>.</li>
-    <li><strong>First <code>(</code>, last <code>)</code></strong> (:18–19), so parentheses inside the argument, like <code>println((2 + 3) * 4)</code>, stay part of the expression.</li>
-    <li>The argument goes to <code>ExpressionParser</code>, and the node's position is <code>println</code> itself (:31).</li>
+    <li><code>startsAt</code> needs <em>two</em> tokens: an identifier alone isn't enough, because a future statement could start with a name too (and <code>x 5;</code> mustn't be claimed by anyone).</li>
+    <li>Because <code>startsAt</code> already saw the <code>=</code>, the <code>expect</code> for it can't fail. <code>x 5;</code> never gets here: no statement starts there, and the error comes from <code>Grammar</code>.</li>
+    <li>The node is positioned at the <code>=</code>.</li>
   </ul>
 
-  <h3 class="part">FunctionFactory</h3>
-  <div class="code"><pre><span class="l"><i>8</i><span class="cm">/** Una llamada que es la sentencia entera, como `readInput(&quot;nombre?&quot;);`. */</span></span><span class="l"><i>9</i><span class="kw">class</span> FunctionFactory : ASTFactory {</span><span class="l hl"><i>10</i>    <span class="kw">override</span> <span class="kw">fun</span> createAST(tokens: List&lt;Token&gt;): ASTNode = ExpressionParser.parse(tokens)</span><span class="l"><i>11</i></span><span class="l"><i>12</i>    <span class="kw">override</span> <span class="kw">fun</span> canHandle(tokens: List&lt;Token&gt;): Boolean = tokens.any { it.namesFunction }</span><span class="l"><i>13</i>}</span></pre></div>
-  <p>A statement that is only a call, like <code>readInput("n?");</code>. Building the call is the expression parser's job (:10), so the same code handles a call on its own, inside a declaration, inside a <code>println</code> or as another call's argument. The <code>FunctionNode</code> keeps the function's name, and the interpreter decides what it does.</p>
-
-  <h3 class="part">ExpressionParser</h3>
-  <div class="code"><pre><span class="l"><i>13</i><span class="kw">internal</span> <span class="kw">object</span> ExpressionParser {</span><span class="l"><i>14</i><span class="cm">    /** De la que liga menos a la que liga más: `a + b * c` se parte primero por el `+`. */</span></span><span class="l hl"><i>15</i>    <span class="kw">private</span> <span class="kw">val</span> PRECEDENCE_LEVELS = listOf(setOf(<span class="st">&quot;+&quot;</span>, <span class="st">&quot;-&quot;</span>), setOf(<span class="st">&quot;*&quot;</span>, <span class="st">&quot;/&quot;</span>))</span><span class="l"><i>16</i></span><span class="l hl"><i>17</i>    <span class="kw">fun</span> parse(tokens: List&lt;Token&gt;): ASTNode =</span><span class="l hl"><i>18</i>        <span class="kw">when</span> {</span><span class="l hl"><i>19</i>            isEnclosedInParentheses(tokens) -&gt; parse(tokens.subList(1, tokens.lastIndex))</span><span class="l hl"><i>20</i>            tokens.size == 1 -&gt; tokens.single().toLiteral()</span><span class="l hl"><i>21</i>            isCall(tokens) -&gt; call(tokens)</span><span class="l hl"><i>22</i>            <span class="kw">else</span> -&gt; operation(tokens)</span><span class="l hl"><i>23</i>        }</span><span class="l"><i>24</i></span><span class="l"><i>25</i><span class="cm">    /** Un nombre de función seguido de su argumento entre paréntesis: en `readInput(&quot;a&quot;) + &quot;b&quot;` la llamada es sólo un operando. */</span></span><span class="l hl"><i>26</i>    <span class="kw">private</span> <span class="kw">fun</span> isCall(tokens: List&lt;Token&gt;): Boolean =</span><span class="l hl"><i>27</i>        tokens.firstOrNull()?.namesFunction == true &amp;&amp; isEnclosedInParentheses(tokens.drop(1))</span><span class="l"><i>28</i></span><span class="l"><i>29</i>    <span class="kw">private</span> <span class="kw">fun</span> call(tokens: List&lt;Token&gt;): FunctionNode {</span><span class="l"><i>30</i>        <span class="kw">val</span> name = tokens.first()</span><span class="l hl"><i>31</i>        <span class="kw">if</span> (name.callsPrintln) throw ParserException(<span class="st">&quot;println is a statement, not a value&quot;</span>, tokens)</span><span class="l hl"><i>32</i>        <span class="kw">val</span> argument = tokens.subList(2, tokens.lastIndex)</span><span class="l hl"><i>33</i>        <span class="kw">if</span> (argument.isEmpty()) throw ParserException(<span class="st">&quot;${name.value} needs an argument&quot;</span>, tokens)</span><span class="l"><i>34</i>        <span class="kw">return</span> FunctionNode(</span><span class="l"><i>35</i>            functionName = name.value,</span><span class="l"><i>36</i>            expression = parse(argument),</span><span class="l"><i>37</i>            position = name.getPosition(),</span><span class="l"><i>38</i>        )</span><span class="l"><i>39</i>    }</span><span class="l"><i>40</i></span><span class="l"><i>41</i>    <span class="kw">private</span> <span class="kw">fun</span> operation(tokens: List&lt;Token&gt;): ASTNode =</span><span class="l hl"><i>42</i>        PRECEDENCE_LEVELS.firstNotNullOfOrNull { operators -&gt; splitAtLast(tokens, operators) }</span><span class="l"><i>43</i>            ?: throw ParserException(<span class="st">&quot;Error in operation&quot;</span>, tokens)</span><span class="l"><i>44</i></span><span class="l"><i>45</i><span class="cm">    /** Parte por el último operador de [operators] que no esté dentro de un paréntesis: `a - b - c` es `(a - b) - c`. */</span></span><span class="l"><i>46</i>    <span class="kw">private</span> <span class="kw">fun</span> splitAtLast(</span><span class="l"><i>47</i>        tokens: List&lt;Token&gt;,</span><span class="l"><i>48</i>        operators: Set&lt;String&gt;,</span><span class="l"><i>49</i>    ): BinaryNode? {</span><span class="l hl"><i>50</i>        <span class="kw">val</span> index = lastTopLevelOperator(tokens, operators) ?: <span class="kw">return</span> <span class="kw">null</span></span><span class="l"><i>51</i>        <span class="kw">return</span> BinaryNode(</span><span class="l"><i>52</i>            left = parse(tokens.subList(0, index)),</span><span class="l"><i>53</i>            right = parse(tokens.subList(index + 1, tokens.size)),</span><span class="l"><i>54</i>            operator = tokens[index],</span><span class="l"><i>55</i>            position = tokens[index].getPosition(),</span><span class="l"><i>56</i>        )</span><span class="l"><i>57</i>    }</span><span class="l"><i>58</i></span><span class="l"><i>59</i>    <span class="kw">private</span> <span class="kw">fun</span> lastTopLevelOperator(</span><span class="l"><i>60</i>        tokens: List&lt;Token&gt;,</span><span class="l"><i>61</i>        operators: Set&lt;String&gt;,</span><span class="l"><i>62</i>    ): Int? {</span><span class="l"><i>63</i>        <span class="kw">var</span> depth = 0</span><span class="l"><i>64</i>        <span class="kw">var</span> last: Int? = <span class="kw">null</span></span><span class="l"><i>65</i>        <span class="kw">for</span> ((index, token) <span class="kw">in</span> tokens.withIndex()) {</span><span class="l"><i>66</i>            <span class="kw">if</span> (token.opensParenthesis) depth++</span><span class="l"><i>67</i>            <span class="kw">if</span> (token.closesParenthesis) depth--</span><span class="l hl"><i>68</i>            <span class="kw">if</span> (depth == 0 &amp;&amp; operators.any { token.isOperator(it) }) last = index</span><span class="l"><i>69</i>        }</span><span class="l"><i>70</i>        <span class="kw">return</span> last</span><span class="l"><i>71</i>    }</span><span class="l"><i>72</i></span><span class="l"><i>73</i><span class="cm">    /** Si el `)` del final es el que cierra el `(` del principio: en `(a + b)` sí, en `(a) + (b)` no. */</span></span><span class="l"><i>74</i>    <span class="kw">private</span> <span class="kw">fun</span> isEnclosedInParentheses(tokens: List&lt;Token&gt;): Boolean {</span><span class="l hl"><i>75</i>        <span class="kw">if</span> (tokens.size &lt; 2 || !tokens.first().opensParenthesis || !tokens.last().closesParenthesis) <span class="kw">return</span> false</span><span class="l"><i>76</i>        <span class="kw">var</span> depth = 0</span><span class="l"><i>77</i>        <span class="kw">for</span> (token <span class="kw">in</span> tokens.subList(0, tokens.lastIndex)) {</span><span class="l"><i>78</i>            <span class="kw">if</span> (token.opensParenthesis) depth++</span><span class="l"><i>79</i>            <span class="kw">if</span> (token.closesParenthesis) depth--</span><span class="l"><i>80</i>            <span class="kw">if</span> (depth == 0) <span class="kw">return</span> false</span><span class="l"><i>81</i>        }</span><span class="l"><i>82</i>        <span class="kw">return</span> true</span><span class="l"><i>83</i>    }</span><span class="l"><i>84</i>}</span></pre></div>
+  <h3 class="part">PrintlnStatement</h3>
+  <div class="code"><pre><span class="l"><i>24</i><span class="kw">class</span> PrintlnStatement : StatementParser {</span><span class="l"><i>25</i><span class="cm">    /**</span></span><span class="l"><i>26</i><span class="cm">     * Empieza con el token `println`, que el lexer marca como FUNCTION.</span></span><span class="l"><i>27</i><span class="cm">     *</span></span><span class="l"><i>28</i><span class="cm">     * Mira sólo ese token y no pide el `(`: si lo pidiera, `println 5;` no sería de ninguna</span></span><span class="l"><i>29</i><span class="cm">     * sentencia y el error diría &quot;No statement starts with &#x27;println&#x27;&quot;. Así lo reconoce como</span></span><span class="l"><i>30</i><span class="cm">     * println y el `expect` de [parse] dice exactamente qué falta y dónde.</span></span><span class="l"><i>31</i><span class="cm">     */</span></span><span class="l"><i>32</i>    <span class="kw">override</span> <span class="kw">fun</span> startsAt(cursor: TokenCursor): Boolean = cursor.peek()?.callsPrintln == <span class="kw">true</span></span><span class="l"><i>33</i></span><span class="l"><i>34</i><span class="cm">    /**</span></span><span class="l"><i>35</i><span class="cm">     * Consume `println`, `(`, la expresión, `)` y el `;`, en ese orden, y devuelve un [PrintNode]</span></span><span class="l"><i>36</i><span class="cm">     * ubicado en el token `println`.</span></span><span class="l"><i>37</i><span class="cm">     *</span></span><span class="l"><i>38</i><span class="cm">     * Dentro de un bloque el `;` final puede faltar: [TokenCursor.endStatement] acepta el `}`</span></span><span class="l"><i>39</i><span class="cm">     * que cierra el bloque en su lugar, así que `if (x) { println(1) }` es válido.</span></span><span class="l"><i>40</i><span class="cm">     */</span></span><span class="l"><i>41</i>    <span class="kw">override</span> <span class="kw">fun</span> parse(</span><span class="l"><i>42</i>        cursor: TokenCursor,</span><span class="l"><i>43</i>        grammar: Grammar,</span><span class="l"><i>44</i>    ): ASTNode {</span><span class="l"><i>45</i>        <span class="kw">val</span> println = cursor.next()</span><span class="l"><i>46</i>        cursor.expect(<span class="st">&quot;an opening parenthesis after &#x27;println&#x27;&quot;</span>) { it.opensParenthesis }</span><span class="l"><i>47</i>        <span class="kw">val</span> expression = grammar.parseExpression(cursor)</span><span class="l"><i>48</i>        cursor.expect(<span class="st">&quot;a closing parenthesis after the expression&quot;</span>) { it.closesParenthesis }</span><span class="l"><i>49</i>        cursor.endStatement()</span><span class="l"><i>50</i>        <span class="kw">return</span> PrintNode(expression, position = println.getPosition())</span><span class="l"><i>51</i>    }</span><span class="l"><i>52</i>}</span></pre></div>
   <ul class="points">
-    <li><strong>One entry point that reads as the grammar</strong> (:17–23): an expression is another expression in parentheses, a single token (a literal), a call, or an operation. Every factory that has an expression calls <code>parse</code>, so there's one place to look.</li>
-    <li><strong>Parentheses that wrap everything are dropped</strong>, however many there are (:19, :74–83). <code>(2 + 3)</code> loses them. <code>(2 + 3) * (4 + 5)</code> keeps them, because the depth returns to 0 before the end.</li>
-    <li><strong>A call is a function name followed by its argument in parentheses</strong> (:25–27). Anything else is an operation, so in <code>"a" + readInput("b")</code> the <code>+</code> splits first and the call is just the right operand. The argument is what sits between those parentheses (:32), and is itself an expression (:36). An empty argument is an error at the call (:33).</li>
-    <li><strong><code>println</code> is not a value</strong> (:31). A call inside an expression has to produce something, and <code>println</code> is a statement, so <code>let a: number = println(5);</code> is rejected here. A <code>println</code> statement never gets this far: <code>PrintlnFactory</code> takes it first.</li>
-    <li><strong>Precedence is data</strong> (:15): split at a <code>+</code> or <code>-</code> first; only if there is none, split at <code>*</code> or <code>/</code> (:41–43). The operator you split at becomes the root, so it's evaluated <em>last</em>, which is exactly lower precedence. Within a level, the split is at the <em>last</em> operator (:50), so <code>10 - 2 - 3</code> is <code>(10 - 2) - 3</code>: chains group left to right.</li>
-    <li><strong>Parentheses shield operators</strong> (:63–68): <code>depth</code> counts them, and only operators at depth 0 are split points. Both halves go back through <code>parse</code> (:52–53).</li>
-    <li><strong>Parentheses and operators are recognised by type</strong> (:66–68, :75), so a string <code>"("</code> or <code>"+"</code> is an operand. Comparing text alone made <code>println("a" + "+" + "b");</code> split at the middle string and crash on an empty operand.</li>
+    <li><code>println</code> is a statement, not a value, so it reads its own parentheses. <code>ExpressionParser</code> refuses to build a call to <code>println</code> (<em>"println is a statement, not a value"</em>), which is why the parentheses can't be left to it.</li>
+    <li>There's no check for <code>println()</code> here: the expression parser rejects the <code>)</code> where a value should be.</li>
   </ul>
-<div class="pair">
-<div><h5>println(2 + 3 * 4);</h5><pre class="tree">Print <span class="c">@0:0</span>
-  Binary '+' <span class="c">@0:10</span>   <span class="c">← root</span>
-    Literal NUMBERLITERAL 2
-    Binary '*' <span class="c">@0:14</span>
-      Literal NUMBERLITERAL 3
-      Literal NUMBERLITERAL 4</pre></div>
-<div><h5>println((2 + 3) * 4);</h5><pre class="tree">Print <span class="c">@0:0</span>
-  Binary '*' <span class="c">@0:16</span>   <span class="c">← root</span>
-    Binary '+' <span class="c">@0:11</span>
-      Literal NUMBERLITERAL 2
-      Literal NUMBERLITERAL 3
-    Literal NUMBERLITERAL 4</pre></div>
-</div>
 
-  <h3 class="part">ConditionalFactory</h3>
-  <div class="code"><pre><span class="l"><i>19</i><span class="kw">class</span> ConditionalFactory(</span><span class="l hl"><i>20</i>    <span class="kw">private</span> <span class="kw">val</span> subParserProvider: () -&gt; Parser = { Parser() },</span><span class="l"><i>21</i>) : ASTFactory {</span><span class="l"><i>22</i>    <span class="kw">override</span> <span class="kw">fun</span> createAST(tokens: List&lt;Token&gt;): ASTNode {</span><span class="l hl"><i>23</i>        <span class="kw">val</span> closeParen = readConditionEnd(tokens)</span><span class="l hl"><i>24</i>        <span class="kw">val</span> conditionNode = readCondition(tokens)</span><span class="l"><i>25</i></span><span class="l hl"><i>26</i>        <span class="kw">val</span> thenOpen = openingBraceFrom(tokens, closeParen)</span><span class="l hl"><i>27</i>        <span class="kw">val</span> thenClose = matchingBrace(tokens, thenOpen)</span><span class="l"><i>28</i></span><span class="l hl"><i>29</i>        <span class="kw">return</span> ConditionalNode(</span><span class="l hl"><i>30</i>            condition = conditionNode,</span><span class="l hl"><i>31</i>            thenBlock = blockOf(tokens, thenOpen, thenClose),</span><span class="l hl"><i>32</i>            elseBlock = readElseBlock(tokens, thenClose),</span><span class="l hl"><i>33</i>            position = conditionNode.position,</span><span class="l hl"><i>34</i>        )</span><span class="l"><i>35</i>    }</span></pre></div>
-  <ol class="stmts">
-    <li><span class="k">1</span><span>Find the <code>)</code> that closes the condition (:42–47) and read the single token after <code>(</code> as a <code>LiteralNode</code> (:39).</span></li>
-    <li><span class="k">2</span><span>Find the <code>{</code> after it (:95–102) and its matching <code>}</code> by counting depth (:110–124).</span></li>
-    <li><span class="k">3</span><span>Parse what's between them with a <strong>new parser</strong>, passing the <code>}</code> along so it ends the last statement (:63–73).</span></li>
-    <li><span class="k">4</span><span>If the token right after that <code>}</code> is <code>else</code>, do steps 2–3 again for the else block. Otherwise the else is <code>NilNode</code> (:81–93).</span></li>
-  </ol>
-  <div class="code"><pre><span class="l"><i>63</i>    <span class="kw">private</span> <span class="kw">fun</span> blockOf(</span><span class="l"><i>64</i>        tokens: List&lt;Token&gt;,</span><span class="l"><i>65</i>        openIndex: Int,</span><span class="l"><i>66</i>        closeIndex: Int,</span><span class="l"><i>67</i>    ): ASTNode {</span><span class="l"><i>68</i>        <span class="kw">if</span> (closeIndex == openIndex + 1) <span class="kw">return</span> BlockNode(emptyList(), tokens[openIndex].getPosition())</span><span class="l"><i>69</i>        <span class="kw">return</span> BlockNode(</span><span class="l hl"><i>70</i>            nodes = subParserProvider().executeBlockBody(tokens.subList(openIndex + 1, closeIndex + 1)),</span><span class="l"><i>71</i>            position = tokens[openIndex + 1].getPosition(),</span><span class="l"><i>72</i>        )</span><span class="l"><i>73</i>    }</span><span class="l"><i>74</i></span><span class="l"><i>75</i><span class="cm">    /**</span></span><span class="l"><i>76</i><span class="cm">     * El `else` de este `if` es el que sigue inmediatamente al bloque del `then`.</span></span><span class="l"><i>77</i><span class="cm">     *</span></span><span class="l"><i>78</i><span class="cm">     * Buscarlo en toda la sentencia —como se hacía antes— tomaba el `else` de un `if`</span></span><span class="l"><i>79</i><span class="cm">     * anidado dentro del propio bloque.</span></span><span class="l"><i>80</i><span class="cm">     */</span></span><span class="l"><i>81</i>    <span class="kw">private</span> <span class="kw">fun</span> readElseBlock(</span><span class="l"><i>82</i>        tokens: List&lt;Token&gt;,</span><span class="l"><i>83</i>        thenClose: Int,</span><span class="l"><i>84</i>    ): ASTNode {</span><span class="l hl"><i>85</i>        <span class="kw">val</span> elseToken = tokens.getOrNull(thenClose + 1) ?: <span class="kw">return</span> NilNode</span><span class="l hl"><i>86</i>        <span class="kw">if</span> (!elseToken.continuesConditional) <span class="kw">return</span> NilNode</span><span class="l"><i>87</i></span><span class="l"><i>88</i>        <span class="kw">val</span> elseOpen = openingBraceFrom(tokens, thenClose + 1)</span><span class="l hl"><i>89</i>        <span class="kw">if</span> (tokens.subList(thenClose + 2, elseOpen).any { it.startsConditional }) {</span><span class="l hl"><i>90</i>            throw ParserException(<span class="st">&quot;Error parsing block: \&quot;</span><span class="kw">else</span> <span class="kw">if</span>\<span class="st">&quot; is not supported&quot;</span>, tokens)</span><span class="l hl"><i>91</i>        }</span><span class="l"><i>92</i>        <span class="kw">return</span> blockOf(tokens, elseOpen, matchingBrace(tokens, elseOpen))</span><span class="l"><i>93</i>    }</span><span class="l"><i>94</i></span><span class="l"><i>95</i>    <span class="kw">private</span> <span class="kw">fun</span> openingBraceFrom(</span><span class="l"><i>96</i>        tokens: List&lt;Token&gt;,</span><span class="l"><i>97</i>        from: Int,</span><span class="l"><i>98</i>    ): Int {</span><span class="l"><i>99</i>        <span class="kw">val</span> offset = tokens.subList(from, tokens.size).indexOfFirst { it.opensBlock }</span><span class="l"><i>100</i>        <span class="kw">if</span> (offset &lt; 0) throw ParserException(<span class="st">&quot;Error parsing block: missing or unbalanced braces&quot;</span>, tokens)</span><span class="l"><i>101</i>        <span class="kw">return</span> from + offset</span><span class="l"><i>102</i>    }</span><span class="l"><i>103</i></span><span class="l"><i>104</i><span class="cm">    /**</span></span><span class="l"><i>105</i><span class="cm">     * Índice del `}` que cierra la llave abierta en [openIndex].</span></span><span class="l"><i>106</i><span class="cm">     *</span></span><span class="l"><i>107</i><span class="cm">     * Cuenta la profundidad en lugar de tomar el primer `}`, que con bloques anidados cerraba</span></span><span class="l"><i>108</i><span class="cm">     * el bloque interno y dejaba el resto del cuerpo fuera del AST.</span></span><span class="l"><i>109</i><span class="cm">     */</span></span><span class="l"><i>110</i>    <span class="kw">private</span> <span class="kw">fun</span> matchingBrace(</span><span class="l"><i>111</i>        tokens: List&lt;Token&gt;,</span><span class="l"><i>112</i>        openIndex: Int,</span><span class="l"><i>113</i>    ): Int {</span><span class="l hl"><i>114</i>        <span class="kw">var</span> depth = 0</span><span class="l hl"><i>115</i>        <span class="kw">for</span> (index <span class="kw">in</span> openIndex until tokens.size) {</span><span class="l"><i>116</i>            <span class="kw">val</span> token = tokens[index]</span><span class="l"><i>117</i>            <span class="kw">if</span> (token.opensBlock) depth++</span><span class="l"><i>118</i>            <span class="kw">if</span> (token.closesBlock) {</span><span class="l"><i>119</i>                depth--</span><span class="l"><i>120</i>                <span class="kw">if</span> (depth == 0) <span class="kw">return</span> index</span><span class="l"><i>121</i>            }</span><span class="l"><i>122</i>        }</span><span class="l"><i>123</i>        throw ParserException(<span class="st">&quot;Error parsing block: missing or unbalanced braces&quot;</span>, tokens)</span><span class="l"><i>124</i>    }</span></pre></div>
-<pre class="tree">Conditional <span class="c">@1:4</span>
-  cond: Literal IDENTIFIER b
-  then:
-    Block (3)
-      Declaration let x: number <span class="c">@2:6</span>
-        Literal NUMBERLITERAL 1
-      Conditional <span class="c">@3:6</span>              <span class="c">← nested if, parsed by the sub-parser</span>
-        cond: Literal IDENTIFIER b
-        then: Block (1)
-                Print <span class="c">@3:11</span>  Literal IDENTIFIER x
-        else: NilNode
-      Print <span class="c">@4:2</span>
-        Literal STRINGLITERAL after
-  else:
-    Block (1)
-      Assignation x <span class="c">@6:4</span>
-        Literal NUMBERLITERAL 2</pre>
-  <p class="code-cap">Statement S2 from Part 1, as built by the jar. The nested <code>if</code> keeps its own (empty) else, and <code>println("after")</code> stays in the outer block.</p>
+  <h3 class="part">CallStatement</h3>
+  <div class="code"><pre><span class="l"><i>22</i><span class="kw">class</span> CallStatement : StatementParser {</span><span class="l"><i>23</i><span class="cm">    /**</span></span><span class="l"><i>24</i><span class="cm">     * Empieza con un token FUNCTION que no sea `println`.</span></span><span class="l"><i>25</i><span class="cm">     *</span></span><span class="l"><i>26</i><span class="cm">     * `println` también es FUNCTION, pero tiene su propia sentencia ([PrintlnStatement]). Sin el</span></span><span class="l"><i>27</i><span class="cm">     * `!callsPrintln` las dos dirían que sí ante `println(...)` y [Grammar.parseStatement]</span></span><span class="l"><i>28</i><span class="cm">     * lo rechazaría como &quot;Ambiguous grammar&quot;. La gramática no elige por orden: cada `startsAt`</span></span><span class="l"><i>29</i><span class="cm">     * tiene que excluir lo que es de otra sentencia.</span></span><span class="l"><i>30</i><span class="cm">     */</span></span><span class="l"><i>31</i>    <span class="kw">override</span> <span class="kw">fun</span> startsAt(cursor: TokenCursor): Boolean {</span><span class="l"><i>32</i>        <span class="kw">val</span> token = cursor.peek() ?: <span class="kw">return</span> <span class="kw">false</span></span><span class="l"><i>33</i>        <span class="kw">return</span> token.namesFunction &amp;&amp; !token.callsPrintln</span><span class="l"><i>34</i>    }</span><span class="l"><i>35</i></span><span class="l"><i>36</i><span class="cm">    /**</span></span><span class="l"><i>37</i><span class="cm">     * Lee la expresión entera (el nombre, `(`, el argumento y `)` los pide el ExpressionParser),</span></span><span class="l"><i>38</i><span class="cm">     * consume el `;` y devuelve el nodo de la expresión tal cual, sin envolverlo.</span></span><span class="l"><i>39</i><span class="cm">     *</span></span><span class="l"><i>40</i><span class="cm">     * Los errores de la llamada salen del ExpressionParser, como `readInput = 3;` →</span></span><span class="l"><i>41</i><span class="cm">     * &quot;Expected &#x27;(&#x27; after readInput but found &#x27;=&#x27;&quot;. El de acá es el del `;`:</span></span><span class="l"><i>42</i><span class="cm">     * `readInput(&quot;a&quot;) 5;` → &quot;Expected &#x27;;&#x27; at the end of the statement but found &#x27;5&#x27;&quot;.</span></span><span class="l"><i>43</i><span class="cm">     */</span></span><span class="l"><i>44</i>    <span class="kw">override</span> <span class="kw">fun</span> parse(</span><span class="l"><i>45</i>        cursor: TokenCursor,</span><span class="l"><i>46</i>        grammar: Grammar,</span><span class="l"><i>47</i>    ): ASTNode {</span><span class="l"><i>48</i>        <span class="kw">val</span> expression = grammar.parseExpression(cursor)</span><span class="l"><i>49</i>        cursor.endStatement()</span><span class="l"><i>50</i>        <span class="kw">return</span> expression</span><span class="l"><i>51</i>    }</span><span class="l"><i>52</i>}</span></pre></div>
+  <ul class="points">
+    <li>A call that is the whole statement, like <code>readInput("n?");</code>. The call itself is an expression, so <code>parseExpression</code> reads all of it, starting at the function name, and returns the <code>FunctionNode</code>. The call rule lives in one place.</li>
+    <li><code>startsAt</code> must exclude <code>println</code>; without that, both statements claim it and the grammar throws <em>"Ambiguous grammar: PrintlnStatement, CallStatement all start here"</em>.</li>
+    <li>It returns what <code>parseExpression</code> gave, without a cast: <code>readInput("a") + 1;</code> is an expression statement that the interpreter evaluates and discards.</li>
+  </ul>
+
+  <h3 class="part">IfStatement <span class="path">1.1 only</span></h3>
+  <div class="code"><pre><span class="l"><i>30</i><span class="kw">class</span> IfStatement : StatementParser {</span><span class="l"><i>31</i><span class="cm">    /**</span></span><span class="l"><i>32</i><span class="cm">     * Empieza con el token `if` (tipo CONDITIONAL). El `(` no se mira acá sino en [parse], para</span></span><span class="l"><i>33</i><span class="cm">     * que `if x {}` dé &quot;Expected an opening parenthesis after &#x27;if&#x27; but found &#x27;x&#x27;&quot;.</span></span><span class="l"><i>34</i><span class="cm">     */</span></span><span class="l"><i>35</i>    <span class="kw">override</span> <span class="kw">fun</span> startsAt(cursor: TokenCursor): Boolean = cursor.peek()?.startsConditional == <span class="kw">true</span></span><span class="l"><i>36</i></span><span class="l"><i>37</i><span class="cm">    /**</span></span><span class="l"><i>38</i><span class="cm">     * Consume `if`, `(`, la condición, `)` y el bloque; después, si el siguiente token es `else`,</span></span><span class="l"><i>39</i><span class="cm">     * lo consume y lee su bloque. Devuelve un [ConditionalNode] ubicado en la condición, con</span></span><span class="l"><i>40</i><span class="cm">     * [NilNode] como rama else cuando no hay `else`.</span></span><span class="l"><i>41</i><span class="cm">     *</span></span><span class="l"><i>42</i><span class="cm">     * Casos del else:</span></span><span class="l"><i>43</i><span class="cm">     * - `else if` se rechaza a propósito con &quot;\&quot;else if\&quot; is not supported&quot;; sin ese chequeo</span></span><span class="l"><i>44</i><span class="cm">     *   el error sería un &quot;Expected &#x27;{&#x27; but found &#x27;if&#x27;&quot; menos claro.</span></span><span class="l"><i>45</i><span class="cm">     * - Un segundo `else` ya no es de este `if`: [TokenCursor.nextIf] consume uno solo, el `if`</span></span><span class="l"><i>46</i><span class="cm">     *   termina, y el `else` sobrante llega a [Grammar.parseStatement] →</span></span><span class="l"><i>47</i><span class="cm">     *   &quot;No statement starts with &#x27;else&#x27;&quot;.</span></span><span class="l"><i>48</i><span class="cm">     */</span></span><span class="l"><i>49</i>    <span class="kw">override</span> <span class="kw">fun</span> parse(</span><span class="l"><i>50</i>        cursor: TokenCursor,</span><span class="l"><i>51</i>        grammar: Grammar,</span><span class="l"><i>52</i>    ): ASTNode {</span><span class="l"><i>53</i>        cursor.next()</span><span class="l"><i>54</i>        cursor.expect(<span class="st">&quot;an opening parenthesis after &#x27;if&#x27;&quot;</span>) { it.opensParenthesis }</span><span class="l"><i>55</i>        <span class="kw">val</span> condition =</span><span class="l"><i>56</i>            cursor</span><span class="l hl"><i>57</i>                .expect(<span class="st">&quot;a variable or boolean as the condition&quot;</span>) {</span><span class="l"><i>58</i>                    it.getType() == TokenType.BOOLEANLITERAL ||</span><span class="l"><i>59</i>                        it.getType() == TokenType.IDENTIFIER</span><span class="l"><i>60</i>                }.toLiteral()</span><span class="l"><i>61</i>        cursor.expect(<span class="st">&quot;closing parenthesis after the condition&quot;</span>) { it.closesParenthesis }</span><span class="l hl"><i>62</i>        <span class="kw">val</span> thenBlock = grammar.parseBlock(cursor)</span><span class="l hl"><i>63</i>        <span class="kw">val</span> elseToken = cursor.nextIf { it.continuesConditional }</span><span class="l"><i>64</i>        <span class="kw">val</span> elseBlock =</span><span class="l"><i>65</i>            <span class="kw">if</span> (elseToken == <span class="kw">null</span>) {</span><span class="l"><i>66</i>                NilNode</span><span class="l"><i>67</i>            } <span class="kw">else</span> {</span><span class="l"><i>68</i>                <span class="kw">val</span> next = cursor.peek()</span><span class="l"><i>69</i>                <span class="kw">if</span> (next?.startsConditional == <span class="kw">true</span>) {</span><span class="l hl"><i>70</i>                    <span class="kw">throw</span> ParserException(<span class="st">&quot;Error parsing block: \&quot;else if\&quot; is not supported&quot;</span>, listOf(next))</span><span class="l"><i>71</i>                }</span><span class="l"><i>72</i>                grammar.parseBlock(cursor)</span><span class="l"><i>73</i>            }</span><span class="l"><i>74</i>        <span class="kw">return</span> ConditionalNode(condition, thenBlock, elseBlock, position = condition.position)</span><span class="l"><i>75</i>    }</span><span class="l"><i>76</i>}</span></pre></div>
+  <ul class="points">
+    <li>The condition is <em>one</em> token, a variable or a boolean, as 1.1 defines it, turned into a <code>LiteralNode</code>. Then <code>)</code> is expected, which is what rejects <code>if (x &gt; 1)</code> at the <code>&gt;</code>.</li>
+    <li>Both blocks are read by <code>grammar.parseBlock</code>. The <code>else</code> is optional: <code>nextIf</code> consumes it only if it's there, and no <code>else</code> is always <code>NilNode</code>.</li>
+    <li>An <code>else</code> belongs to the nearest <code>if</code> because the inner <code>if</code>'s <code>parse</code> runs first and takes its own <code>else</code> before returning.</li>
+    <li>No <code>endStatement()</code>: the <code>}</code> already closed it. A second <code>else</code> needs no code: after the <code>if</code> returns, the grammar sees <code>else</code>, and no statement starts with it.</li>
+  </ul>
+</section>
+
+<section id="expressions">
+  <h2>Part 4 · ExpressionParser</h2>
+  <p class="sub">The one place expressions are built. <span class="ref">ExpressionParser.kt</span></p>
+  <div class="code"><pre><span class="l"><i>16</i><span class="kw">internal</span> <span class="kw">object</span> ExpressionParser {</span><span class="l"><i>17</i><span class="cm">    /** Cuanto más alto el número, más liga el operador: en `a + b * c` el `*` va primero. */</span></span><span class="l"><i>18</i>    <span class="kw">private</span> <span class="kw">val</span> PRECEDENCE =</span><span class="l"><i>19</i>        mapOf(</span><span class="l hl"><i>20</i>            <span class="st">&quot;+&quot;</span> to 1,</span><span class="l hl"><i>21</i>            <span class="st">&quot;-&quot;</span> to 1,</span><span class="l hl"><i>22</i>            <span class="st">&quot;*&quot;</span> to 2,</span><span class="l hl"><i>23</i>            <span class="st">&quot;/&quot;</span> to 2,</span><span class="l"><i>24</i>        )</span><span class="l"><i>25</i></span><span class="l"><i>26</i>    <span class="kw">private</span> <span class="kw">val</span> OPERAND_TYPES =</span><span class="l"><i>27</i>        setOf(TokenType.IDENTIFIER, TokenType.NUMBERLITERAL, TokenType.STRINGLITERAL, TokenType.BOOLEANLITERAL)</span><span class="l"><i>28</i></span><span class="l"><i>29</i>    <span class="kw">fun</span> parse(cursor: TokenCursor): ASTNode = operation(cursor, minimumPrecedence = 0)</span></pre></div>
+  <div class="code"><pre><span class="l"><i>46</i>    <span class="kw">private</span> <span class="kw">fun</span> operation(</span><span class="l"><i>47</i>        cursor: TokenCursor,</span><span class="l"><i>48</i>        minimumPrecedence: Int,</span><span class="l"><i>49</i>    ): ASTNode {</span><span class="l"><i>50</i>        <span class="kw">var</span> left = operand(cursor)</span><span class="l"><i>51</i>        <span class="kw">while</span> (<span class="kw">true</span>) {</span><span class="l"><i>52</i>            <span class="kw">val</span> operator = cursor.peek() ?: <span class="kw">break</span></span><span class="l"><i>53</i>            <span class="kw">val</span> precedence = precedenceOf(operator) ?: <span class="kw">break</span></span><span class="l"><i>54</i>            <span class="kw">if</span> (precedence &lt; minimumPrecedence) <span class="kw">break</span></span><span class="l"><i>55</i>            cursor.next()</span><span class="l hl"><i>56</i>            <span class="kw">val</span> right = operation(cursor, precedence + 1)</span><span class="l"><i>57</i>            left = BinaryNode(left = left, right = right, operator = operator, position = operator.getPosition())</span><span class="l"><i>58</i>        }</span><span class="l"><i>59</i>        <span class="kw">return</span> left</span><span class="l"><i>60</i>    }</span><span class="l"><i>61</i></span><span class="l"><i>62</i>    <span class="kw">private</span> <span class="kw">fun</span> precedenceOf(token: Token): Int? = <span class="kw">if</span> (token.getType() == TokenType.OPERATOR) PRECEDENCE[token.value] <span class="kw">else</span> <span class="kw">null</span></span><span class="l"><i>63</i></span><span class="l"><i>64</i><span class="cm">    /** Un valor suelto: un literal, una variable, una llamada o una expresión entre paréntesis. */</span></span><span class="l"><i>65</i>    <span class="kw">private</span> <span class="kw">fun</span> operand(cursor: TokenCursor): ASTNode {</span><span class="l"><i>66</i>        <span class="kw">val</span> token = cursor.expect(<span class="st">&quot;an expression&quot;</span>) { <span class="kw">true</span> }</span><span class="l"><i>67</i>        <span class="kw">return</span> <span class="kw">when</span> {</span><span class="l"><i>68</i>            token.opensParenthesis -&gt; parenthesized(cursor)</span><span class="l"><i>69</i>            token.namesFunction -&gt; call(token, cursor)</span><span class="l"><i>70</i>            token.getType() <span class="kw">in</span> OPERAND_TYPES -&gt; token.toLiteral()</span><span class="l hl"><i>71</i>            <span class="kw">else</span> -&gt; <span class="kw">throw</span> ParserException(<span class="st">&quot;Expected an expression but found &#x27;${token.value}&#x27;&quot;</span>, listOf(token))</span><span class="l"><i>72</i>        }</span><span class="l"><i>73</i>    }</span></pre></div>
+  <ul class="points">
+    <li><strong>Precedence climbing.</strong> <code>operation</code> reads an operand, then keeps taking operators that bind at least <code>minimumPrecedence</code>. The right side is read with <code>precedence + 1</code> (:56), so operators of the same level group to the left.</li>
+    <li><strong>It stops at the first token that can't continue</strong> the expression, like <code>;</code> or <code>)</code>, and leaves it for the statement. That's how <code>println(x)</code> gets its <code>)</code> back.</li>
+    <li><strong><code>operand</code></strong> accepts a literal or variable, a parenthesized expression or a call. Anything else is <em>"Expected an expression but found '…'"</em> (:71): the line behind <code>println();</code>, <code>let x: number =;</code> and the teachers' example.</li>
+  </ul>
+  <div class="pair">
+    <div><h5>2 + 3 * 4</h5><div class="tree">Binary +
+├─ 2
+└─ Binary *
+   ├─ 3
+   └─ 4</div></div>
+    <div><h5>10 - 2 - 3</h5><div class="tree">Binary -
+├─ Binary -
+│  ├─ 10
+│  └─ 2
+└─ 3</div></div>
+  </div>
+  <p>Each <code>BinaryNode</code> is positioned at its operator, so a division by zero points at the <code>/</code>.</p>
 </section>
 
 <section id="errors">
-  <h2>Errors, and which piece raises them</h2>
-  <p class="sub">Real messages from the jar. Each covers the full span of tokens involved (1-based here).</p>
+  <h2>Errors, and which line raises them</h2>
+  <p class="sub">The path code takes before anything runs, and where it can stop.</p>
+  <ol class="path">
+    <li><strong>Lexer.</strong> A character the version doesn't have, like <code>{</code> in 1.0: <em>"Carácter inválido encontrado"</em>. The parser never sees it.</li>
+    <li><strong>Grammar chooses.</strong> No statement starts with the next token, or a <code>}</code> closes nothing (<span class="ref">Grammar.kt:22</span>, <span class="ref">Grammar.kt:27</span>).</li>
+    <li><strong>The statement reads its pieces.</strong> A piece is missing or out of place: <code>expect</code> reports it at the token found (<span class="ref">TokenCursor.kt:54</span>). A block that never closes is reported at its <code>{</code>.</li>
+    <li><strong>ExpressionParser.</strong> A value is missing where one is needed, or a parenthesis never closes (<span class="ref">ExpressionParser.kt:71</span>).</li>
+    <li><strong>The statement ends.</strong> Something follows a complete statement, or the code ends before its <code>;</code> (<span class="ref">TokenCursor.kt:64–69</span>).</li>
+    <li><strong>Checks on the finished node.</strong> A literal of another type in a declaration. After this, errors belong to the interpreter: undeclared variables, reassigning a <code>const</code>, division by zero.</li>
+  </ol>
+  <p><code>ErrorPathTest</code> has one or two tests per stage, with the exact message and position.</p>
+
+  <h3>The teachers' example, traced</h3>
+  <p><code>let x: number = let x: number = 2;</code></p>
+  <ol class="path">
+    <li><code>Parser.execute</code> asks <code>Grammar.parseStatement</code> for a statement (<span class="ref">Parser.kt:35</span>).</li>
+    <li>Only <code>DeclarationStatement.startsAt</code> says yes: the first token is the KEYWORD <code>let</code>.</li>
+    <li><code>parse</code> reads <code>let</code>, then <code>x</code>, <code>:</code> and <code>number</code> with <code>expect</code>, all fine. <code>nextIf</code> finds the <code>=</code>, so there is a value (<span class="ref">DeclarationStatement.kt:39</span>).</li>
+    <li><code>grammar.parseExpression</code> → <code>ExpressionParser.parse</code> → <code>operation</code> → <code>operand</code>, which takes the next token: the second <code>let</code>.</li>
+    <li><code>let</code> isn't <code>(</code>, isn't a function and isn't a literal or variable, so <span class="ref">ExpressionParser.kt:71</span> throws <strong>"Expected an expression but found 'let'"</strong>, at columns 17–20.</li>
+  </ol>
+  <p>Before, the same input gave "Error in operation" over columns 17–34: the old expression parser received the whole rest of the statement and couldn't say which token was wrong.</p>
+
+  <h3>Every error, with its line</h3>
+  <p class="sub">Real output of <code>validation</code> (1.1 unless marked). Positions are line:column, 1-based.</p>
   <div class="tablewrap"><table>
-    <thead><tr><th>Input</th><th>Raised by</th><th>Message</th></tr></thead>
+    <thead><tr><th>Input</th><th>Raised at</th><th>Message</th></tr></thead>
     <tbody>
-      <tr><td class="mono">let x: number = 5</td><td>splitter <span class="ref">:66</span></td><td>las sentencias deben finalizar con ";", "}" o "{" <span class="c">(1:1–1:18)</span></td></tr>
-      <tr><td class="mono">if (b) { println(1);</td><td>splitter <span class="ref">:66</span></td><td>same message: the block never closed <span class="c">(1:1–1:21)</span></td></tr>
-      <tr><td class="mono">println(1); }</td><td>splitter <span class="ref">:84</span></td><td>se encontró un "}" que no cierra ningún bloque <span class="c">(1:13–1:14)</span></td></tr>
-      <tr><td class="mono">… else if (c) { … }</td><td>splitter <span class="ref">:90</span></td><td>an <code>if</code> can't continue a statement <span class="c">(1:1–1:28)</span></td></tr>
-      <tr><td class="mono">(empty file)</td><td>splitter <span class="ref">:24</span></td><td>Error: No valid code.</td></tr>
-      <tr><td class="mono">5;</td><td>Parser <span class="ref">:41</span></td><td>Can't handle this sentence <span class="c">(1:1–1:2)</span></td></tr>
-      <tr><td class="mono">println();</td><td>PrintlnFactory <span class="ref">:14–16</span></td><td>Invalid token structure for println: Too few tokens <span class="c">(1:1–1:10)</span></td></tr>
-      <tr><td class="mono">let x: number = "hi";</td><td>DeclarationFactory <span class="ref">:64–66</span></td><td>declared data type number is inconsistent with the expression <span class="c">(1:17–1:21)</span></td></tr>
-      <tr><td class="mono">let b: boolean = true; <span class="c">(1.0)</span></td><td>DeclarationFactory <span class="ref">:21–23</span></td><td>no DATA_TYPE found, because <code>boolean</code> is an identifier in 1.0 <span class="c">(1:1–1:22)</span></td></tr>
-      <tr><td class="mono">let x: number =;</td><td>DeclarationFactory <span class="ref">:51–53</span></td><td>Expected an expression after = <span class="c">(1:1–1:16)</span></td></tr>
-      <tr><td class="mono">readInput(); <span class="c">(1.1)</span></td><td>ExpressionParser <span class="ref">:31</span></td><td>readInput needs an argument <span class="c">(1:1–1:12)</span></td></tr>
+      <tr><td class="mono">let x: number = 5</td><td><span class="ref">TokenCursor.kt:67</span></td><td>Expected ';' at the end of the statement but the code ended <span class="c">(1:18)</span></td></tr>
+      <tr><td class="mono">let y: number = 2 x = 3;</td><td><span class="ref">TokenCursor.kt:68</span></td><td>Expected ';' at the end of the statement but found 'x' <span class="c">(1:19–1:20)</span></td></tr>
+      <tr><td class="mono">if (b) { println(1);</td><td><span class="ref">Grammar.kt:48</span></td><td>Expected '}' to close this block but the code ended <span class="c">(1:8–1:9)</span></td></tr>
+      <tr><td class="mono">println(1); }</td><td><span class="ref">Grammar.kt:22</span></td><td>se encontró un "}" que no cierra ningún bloque <span class="c">(1:13–1:14)</span></td></tr>
+      <tr><td class="mono">… else if (c) { }</td><td><span class="ref">IfStatement.kt:70</span></td><td>Error parsing block: "else if" is not supported <span class="c">(1:17–1:19)</span></td></tr>
+      <tr><td class="mono">if (x) {} else {} else {}</td><td><span class="ref">Grammar.kt:27</span></td><td>No statement starts with 'else' <span class="c">(1:21–1:25)</span></td></tr>
+      <tr><td class="mono">(empty file)</td><td><span class="ref">Parser.kt:33</span></td><td>Error: No valid code.</td></tr>
+      <tr><td class="mono">5;</td><td><span class="ref">Grammar.kt:27</span></td><td>No statement starts with '5' <span class="c">(1:1–1:2)</span></td></tr>
+      <tr><td class="mono">x 5;</td><td><span class="ref">Grammar.kt:27</span></td><td>No statement starts with 'x' <span class="c">(1:1–1:2)</span></td></tr>
+      <tr><td class="mono">let x = 5;</td><td><span class="ref">DeclarationStatement.kt:33</span></td><td>Expected ':' after 'x' but found '=' <span class="c">(1:7–1:8)</span></td></tr>
+      <tr><td class="mono">let b: boolean = true; <span class="c">(1.0)</span></td><td><span class="ref">DeclarationStatement.kt:34</span></td><td>Expected a type after ':' but found 'boolean' <span class="c">(1:8–1:15)</span></td></tr>
+      <tr><td class="mono">const x: number = 1; <span class="c">(1.0)</span></td><td><span class="ref">Grammar.kt:27</span></td><td>No statement starts with 'const' <span class="c">(1:1–1:6)</span></td></tr>
+      <tr><td class="mono">if (x &gt; 1) { … }</td><td><span class="ref">IfStatement.kt:61</span></td><td>Expected closing parenthesis after the condition but found '&gt;' <span class="c">(1:7–1:8)</span></td></tr>
+      <tr><td class="mono">println();</td><td><span class="ref">ExpressionParser.kt:71</span></td><td>Expected an expression but found ')' <span class="c">(1:9–1:10)</span></td></tr>
+      <tr><td class="mono">let x: number =;</td><td><span class="ref">ExpressionParser.kt:71</span></td><td>Expected an expression but found ';' <span class="c">(1:16–1:17)</span></td></tr>
+      <tr><td class="mono">let x: number = 1 +;</td><td><span class="ref">ExpressionParser.kt:71</span></td><td>Expected an expression but found ';' <span class="c">(1:20–1:21)</span></td></tr>
+      <tr><td class="mono">let x: number = (1 + 2;</td><td><span class="ref">ExpressionParser.kt:77</span></td><td>Expected ')' but found ';' <span class="c">(1:23–1:24)</span></td></tr>
+      <tr><td class="mono">readInput();</td><td><span class="ref">ExpressionParser.kt:88</span></td><td>readInput needs an argument <span class="c">(1:1–1:10)</span></td></tr>
+      <tr><td class="mono">let x: number = "hi";</td><td><span class="ref">DeclarationStatement.kt:70</span></td><td>declared data type number is inconsistent with the expression <span class="c">(1:17)</span></td></tr>
       <tr><td class="mono">if (b) { println(1) }</td><td>—</td><td>accepted: the <code>}</code> ends the block's last statement</td></tr>
       <tr><td class="mono">println("}");</td><td>—</td><td>accepted: a string literal is never a brace, whatever its text</td></tr>
     </tbody>
   </table></div>
-  <p>Every factory builds its errors with the same small helper: the first token's start and the last token's end. A declaration's type error covers only the expression, which is why it spans exactly <code>"hi"</code>.</p>
+  <p>Most rows point at a single token: the one found where something else was expected. The exceptions say why: the end of the code has no token, so it points right after the last one, and an unclosed block points at its <code>{</code>.</p>
+</section>
+
+<section id="extend">
+  <h2>Adding things</h2>
+  <p class="sub">What changes, in the parser and outside it.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>To add</th><th>In the parser</th><th>Outside the parser</th></tr></thead>
+    <tbody>
+      <tr><td class="t">a keyword, like <code>var</code></td><td>nothing: <code>DeclarationStatement</code> checks the KEYWORD type, not the word</td><td>the lexer's vocabulary for the version</td></tr>
+      <tr><td class="t">an operator, like <code>%</code></td><td>one entry in <code>PRECEDENCE</code> (<span class="ref">ExpressionParser.kt:18</span>)</td><td>the lexer's operators; a branch in the interpreter's <code>BinaryEvaluator</code></td></tr>
+      <tr><td class="t">a statement, like <code>while</code> or <code>for</code></td><td>one <code>StatementParser</code> and one entry in its version's list (<span class="ref">Grammar.kt:58</span>)</td><td>the word in the lexer; a node in commons; an evaluator; the linter's walks (the compiler flags them); the formatter's rules</td></tr>
+      <tr><td class="t">a version, like 1.2</td><td>one branch in <code>statementsFor</code>, flagged by the compiler</td><td>the lexer's <code>TokenMapper</code> and <code>InterpreterFactory</code>, also flagged</td></tr>
+    </tbody>
+  </table></div>
+  <p><strong>What a new statement does <em>not</em> touch:</strong> <code>Parser</code>, <code>Grammar.parseStatement</code>, <code>TokenCursor</code>, <code>ExpressionParser</code> or any other statement. If its <code>startsAt</code> overlaps an existing one, the grammar says so on the first program that has it.</p>
+  <p>The <code>for</code> loop shows the difference best. Its header, <code>for (let i: number = 0; i &lt; 3; i = i + 1)</code>, has two <code>;</code> inside the parentheses. The old splitter cut statements at every <code>;</code>, so it needed new rules before any factory could see a <code>for</code>. Now a <code>ForStatement</code> reads its own header with <code>expect</code>, and nothing else in the parser has to know.</p>
 </section>
 
 <section id="decisions">
@@ -479,130 +524,109 @@ println("done");</pre>
   <p class="sub">Each with the cost we accepted.</p>
 
   <div class="decision">
-    <h4>Two parts, a splitter and builders, instead of one recursive-descent parser</h4>
-    <p>The statement is the natural unit for streaming, and the splitter is the only place that holds tokens. Factories only ever see a complete statement, so each one is simple and has a single job.</p>
-    <p class="cost"><b>Cost</b>The splitter needs a little grammar knowledge of its own (braces, <code>if</code>, <code>else</code>) that a single grammar would keep in one place.</p>
+    <h4>Each statement reads its own tokens, instead of a splitter cutting them first</h4>
+    <p>The statement that knows the syntax is the one that consumes it, in order. This is recursive descent, organised as one class per statement, which keeps the extension point the factories had while removing the splitter's grammar knowledge.</p>
+    <p class="cost"><b>Cost</b>A statement that consumes one token too many or too few breaks the <em>next</em> statement, and the error shows up there. Reading an <code>else</code> twice, for example, ends in "No statement starts with '{'".</p>
   </div>
 
   <div class="decision">
-    <h4>An ordered chain of responsibility</h4>
-    <p>A new construct is a new factory added to a list, and <code>Parser</code> doesn't change (Open/Closed). The language version is the list itself (<span class="ref">ParserFactory.kt:13–17</span>).</p>
-    <p class="cost"><b>Cost</b><code>canHandle</code> checks are coarse, so the list order carries meaning, as the matrix shows. Reordering the list changes behaviour.</p>
+    <h4><code>startsAt</code> plus an ambiguity check, instead of an ordered chain</h4>
+    <p>Every statement is asked, and exactly one may answer yes. Two statements can't silently fight over the same code, and the list order means nothing.</p>
+    <p class="cost"><b>Cost</b>The check happens while parsing, on the first program where two statements overlap, not when the grammar is built. A test covers it.</p>
   </div>
 
   <div class="decision">
-    <h4>Hold a closed block for one token, to attach <code>else</code></h4>
-    <p><code>if { } else { }</code> is one statement, and it becomes one <code>ConditionalNode</code>. Looking one token ahead is the minimum needed to know.</p>
-    <p class="cost"><b>Cost</b>An <code>if</code> without <code>else</code> isn't emitted until the next token arrives. The measurement shows this: 7 lines read for a statement ending on line 6.</p>
+    <h4>Errors at the token found, through <code>expect</code></h4>
+    <p>One helper writes every "Expected … but found …" message and positions it at the token that broke the rule. Statements only say what they wanted.</p>
+    <p class="cost"><b>Cost</b>A literal of the wrong type is reported only at its start (1:17), where the old parser underlined all of <code>"hi"</code> (1:17–1:21): AST nodes keep a start position, not an end.</p>
   </div>
 
   <div class="decision">
-    <h4>Blocks parsed by a sub-parser created through a lambda</h4>
-    <p>Recursion comes for free, since blocks inside blocks follow the same rules. The lambda (<span class="ref">ConditionalFactory.kt:20</span>) delays building the sub-parser until a block actually appears. Building it eagerly would loop forever: <code>Parser.forVersion(Version.V1_1)</code> creates a <code>ConditionalFactory</code>, which would create another parser for 1.1, and so on. Tests can also pass in a fake parser.</p>
-    <p class="cost"><b>Cost</b>A whole <code>if</code> statement is held in memory while it's parsed. Blocks are small compared with files, so streaming still holds at file scale.</p>
+    <h4>One expression parser with a precedence table</h4>
+    <p>Precedence climbing reads left to right and stops at the first token that can't continue, so statements get back their <code>;</code> or <code>)</code>. A new binary operator is one table entry.</p>
+    <p class="cost"><b>Cost</b>Unary operators like <code>-x</code> would need a new case in <code>operand</code>, not just a table entry.</p>
   </div>
 
   <div class="decision">
-    <h4>One expression parser for every statement</h4>
-    <p>Declarations, assignments, <code>println</code> and call arguments all hand their expression to <code>ExpressionParser.parse</code> (<span class="ref">ExpressionParser.kt:17–23</span>). "Where are expressions parsed?" has one answer, and the four cases of the <code>when</code> are the grammar. It's also why <code>println(readInput("n?"))</code> works: <code>println</code> uses the same parser as a declaration.</p>
-    <p class="cost"><b>Cost</b>A call is only recognised with its parentheses (:26–27), so <code>readInput "a"</code> is reported as "Error in operation", not as a malformed call.</p>
+    <h4>Blocks through the same grammar</h4>
+    <p><code>Grammar.parseBlock</code> calls <code>parseStatement</code>, so a block can hold anything the version can, and nesting is recursion. The cursor counts open blocks; there's no sub-parser and no lambda to build one.</p>
+    <p class="cost"><b>Cost</b>Every block shares one variable table at run time. Scopes, which a loop would need, are the interpreter's job and don't exist yet.</p>
   </div>
 
   <div class="decision">
-    <h4>Precedence by splitting at the lowest-precedence operator</h4>
-    <p>Four operators and parentheses fit in about 70 lines, and a new precedence level is one more set in <code>PRECEDENCE_LEVELS</code> (<span class="ref">ExpressionParser.kt:15</span>). Splitting at the <em>last</em> operator of a level puts it at the root, so a chain like <code>8 / 2 / 2</code> groups left to right (<span class="ref">ExpressionParser.kt:59–71</span>).</p>
-    <p class="cost"><b>Cost</b>With many operators or levels, a precedence-climbing (Pratt) parser would scale better. PrintScript isn't there.</p>
-  </div>
-
-  <div class="decision">
-    <h4>A literal-only type check at parse time</h4>
-    <p>An obvious <code>let x: number = "hi"</code> fails during validation, before anything runs, and the error points at the expression.</p>
-    <p class="cost"><b>Cost</b>Identifiers and <code>readInput</code> can't be checked without a symbol table, so those checks happen at run time in the interpreter.</p>
-  </div>
-
-  <div class="decision">
-    <h4>Structure is recognised by token type, in one place</h4>
-    <p>Whether a token opens a block, ends a statement, starts an <code>if</code> or is an operator is answered by <code>TokenRoles.kt</code>, which checks the type as well as the text. The splitter and the factories all ask the same questions the same way, so a string that happens to read <code>}</code>, <code>;</code>, <code>(</code> or <code>+</code> stays a string.</p>
-    <p class="cost"><b>Cost</b>Tests that build tokens by hand must use the types the lexer really produces. Several used to label <code>(</code> or <code>=</code> as PUNCTUATOR and had to be corrected.</p>
-  </div>
-
-  <div class="decision">
-    <h4>One splitter with an <code>insideBlock</code> flag</h4>
-    <p>The top level and block bodies follow the same rules except for one: whether a <code>}</code> with no block of its own ends the last statement or is an error (<span class="ref">StatementSplitter.kt:83–86</span>). One flag avoids maintaining two nearly identical splitters.</p>
-    <p class="cost"><b>Cost</b>A boolean argument changes behaviour, so the call site has to name it (<code>insideBlock = true</code>, <span class="ref">Parser.kt:38</span>) to stay readable.</p>
+    <h4>Streaming kept</h4>
+    <p>The cursor pulls tokens only when looked at, and holds at most two ahead. <code>execute</code> stays a lazy <code>Sequence</code>, and the CLI and TCK didn't change.</p>
+    <p class="cost"><b>Cost</b>An <code>if</code> without <code>else</code> waits for one more token before it's returned.</p>
   </div>
 </section>
 
 <section id="questions">
   <h2>Questions you might get</h2>
-  <p class="sub">Short answers, with the line to show.</p>
   <div class="qa">
-    <details><summary>Why not ANTLR or a classic recursive-descent parser?</summary>
-      <p>Streaming by statement fell out of this design naturally, each construct is isolated in its own factory, and versions are two lists. ANTLR adds a grammar file, a generator step and generated code, and two versions would mean two grammars or grammar-level flags.</p></details>
-    <details><summary>Why is <code>ConditionalFactory</code> first in the list?</summary>
-      <p>An <code>if</code> statement contains a KEYWORD and a <code>=</code> inside its blocks, so <code>DeclarationFactory</code> and <code>AssignationFactory</code> would also claim it. The matrix above shows three factories answering yes.</p></details>
+    <details><summary>Why not ANTLR?</summary>
+      <p>The grammar is small and changes by version, and the assignment is about designing it. A generated parser would hide the decisions we're asked to defend and add a build step. This design is a hand-written recursive-descent parser with one class per statement.</p></details>
+    <details><summary>What if two statements start the same way?</summary>
+      <p><code>Grammar.parseStatement</code> collects every statement whose <code>startsAt</code> says yes. With two, it throws <em>"Ambiguous grammar: X, Y all start here"</em> (<span class="ref">Grammar.kt:29</span>). Before, the first factory in the list silently won.</p></details>
+    <details><summary>Why does AssignmentStatement look two tokens ahead?</summary>
+      <p>An identifier alone doesn't say which statement it is. <code>x = 5;</code> is an assignment, but <code>x 5;</code> isn't anything, and a future statement could start with a name. Looking at the <code>=</code> makes the claim exact.</p></details>
     <details><summary>How does an <code>else</code> end up on the right <code>if</code>?</summary>
-      <p><code>readElseBlock</code> only looks at the token immediately after the then-block's <em>matching</em> <code>}</code> (<span class="ref">ConditionalFactory.kt:85</span>). An <code>else</code> inside a nested block is inside that block's braces, so the outer <code>if</code> never sees it. The test is "an else belongs to its own if and not to the enclosing one".</p></details>
+      <p>Each <code>IfStatement.parse</code> reads its then-block and then asks for an <code>else</code> with <code>nextIf</code>. In a nested <code>if</code>, the inner call finishes first, so it takes its own <code>else</code> before the outer one gets to look.</p></details>
     <details><summary>Why can the last statement in a block skip its <code>;</code>?</summary>
-      <p>The block body is passed to the sub-parser <em>with</em> its closing <code>}</code> (<span class="ref">ConditionalFactory.kt:70</span>), and in <code>insideBlock</code> mode that <code>}</code> ends the pending statement (<span class="ref">StatementSplitter.kt:83–86</span>).</p></details>
-    <details><summary>Doesn't holding a whole <code>if</code> break streaming?</summary>
-      <p>Streaming is about the <em>file</em>: the parser never holds more than the current statement. A block is part of one statement. The TCK's 131,072-statement test and <code>StreamingPipelineTest</code> ("taking a few statements reads only a few lines") cover this.</p></details>
+      <p><code>endStatement</code> accepts a <code>}</code> without consuming it when <code>blockDepth</code> is above 0 (<span class="ref">TokenCursor.kt:66</span>). The <code>}</code> is then consumed by <code>parseBlock</code>.</p></details>
+    <details><summary>Doesn't reading a whole <code>if</code> break streaming?</summary>
+      <p>An <code>if</code> is one statement, so its node can't be returned until its blocks are read, as before. But nothing is held as a token list: the cursor still keeps at most two tokens ahead.</p></details>
     <details><summary>Where is an <code>if</code> rejected in 1.0?</summary>
-      <p>In practice, the lexer fails first on <code>{</code>, a symbol 1.0 doesn't have. Before that, <code>if</code> is already just an identifier under 1.0, so nothing treats it as a conditional; and even so, the 1.0 factory list has no <code>ConditionalFactory</code>. The test is "parser version 1_0 does not support conditionals".</p></details>
+      <p>In the lexer: <code>{</code> isn't a 1.0 character, so <code>if (b) { … }</code> fails with "Carácter inválido encontrado: '{'". In 1.0, <code>if</code> is just an identifier, and the 1.0 grammar has no <code>IfStatement</code> anyway.</p></details>
     <details><summary>What does the parser do with <code>println("}");</code>?</summary>
-      <p>Nothing special. The lexer hands over a STRINGLITERAL whose value is <code>}</code>, and the splitter asks <code>closesBlock</code>, which requires a PUNCTUATOR (<span class="ref">TokenRoles.kt:14</span>). The test is "a string that reads like a brace or a semicolon does not cut the statement".</p></details>
-    <details><summary>Why do factories find tokens by type instead of by fixed index?</summary>
-      <p>It's forgiving about shape, so each factory stays short, and the specific "Expected a … token" messages come from the same <code>find</code> calls. The splitter has already guaranteed that the factory is looking at exactly one statement.</p></details>
+      <p>It accepts it. Token roles are decided by type: a <code>}</code> is a PUNCTUATOR, and <code>"}"</code> is a STRINGLITERAL whose value happens to be <code>}</code> (<span class="ref">TokenRoles.kt:14</span>).</p></details>
+    <details><summary>Why does PrintlnStatement read its parentheses, but CallStatement doesn't?</summary>
+      <p><code>readInput(…)</code> is a value, so the expression parser builds the whole call, in one place. <code>println</code> returns nothing, so it's rejected as a value (<em>"println is a statement, not a value"</em>), and its statement reads <code>(</code> expression <code>)</code> itself.</p></details>
   </div>
 </section>
 
 <section id="quiz">
   <div class="quizhead">
     <div><h2>Self-check</h2><p class="sub" style="margin:0">Answer out loud first, then open the answer. Your ticks are saved in this browser only.</p></div>
-    <div><div class="progress" id="progress-text">0 of 8</div><div class="bar" aria-hidden="true"><span id="progress-bar"></span></div></div>
+    <div><div class="progress" id="progress-text">0 of 8</div><div class="bar" aria-hidden="true"><span id="progress-bar"></span></div><button class="reset" id="quiz-reset" type="button" style="margin-top:8px">Reset</button></div>
   </div>
   <div id="quiz-list">
-    <div class="q"><input type="checkbox" id="q1"><label for="q1">How many statements does the nested program in Part 1 produce, and why is the second one so long?</label>
-      <details><summary>Answer</summary><p>Three. The splitter counts braces and adds everything while depth is above 0, and after the final <code>}</code> it holds the statement to accept the <code>else</code>. The whole <code>if</code>/<code>else</code>, including the nested <code>if</code>, is one statement.</p></details></div>
-    <div class="q"><input type="checkbox" id="q2"><label for="q2"><code>let c: number = a / b;</code>: which factories say yes, which builds it, and why?</label>
-      <details><summary>Answer</summary><p>Declaration (there's a KEYWORD) and Assignation (there's a <code>=</code>). Declaration is earlier in the list, so it wins.</p></details></div>
-    <div class="q"><input type="checkbox" id="q3"><label for="q3">What does the splitter do right after a <code>}</code> brings the depth back to 0?</label>
-      <details><summary>Answer</summary><p>The statement has closed its block, and <code>completedBefore</code> decides with the next token: if it's <code>else</code>, the statement continues; anything else ends the statement first, and the token starts the next one.</p></details></div>
-    <div class="q"><input type="checkbox" id="q4"><label for="q4">Why does <code>if (b) { println(1) }</code> parse without a <code>;</code>?</label>
-      <details><summary>Answer</summary><p>The block body goes to a sub-parser in <code>insideBlock</code> mode together with its <code>}</code>, and there that <code>}</code> ends the last statement.</p></details></div>
-    <div class="q"><input type="checkbox" id="q5"><label for="q5">Draw the tree for <code>2 + 3 * 4</code>. Why is <code>+</code> the root?</label>
-      <details><summary>Answer</summary><p><code>Binary +</code>, with left <code>2</code> and right <code>Binary *</code> (3, 4). <code>ExpressionParser</code> tries to split at <code>+</code>/<code>-</code> first; the root is evaluated last, and that gives <code>*</code> higher precedence.</p></details></div>
-    <div class="q"><input type="checkbox" id="q9"><label for="q9">What tree does <code>10 - 2 - 3</code> give, and why does it print 5 and not 11?</label>
-      <details><summary>Answer</summary><p><code>Binary -</code>, with left <code>Binary -</code> (10, 2) and right <code>3</code>. Within a level the split is at the <em>last</em> operator outside parentheses, so that one is the root and runs last: <code>(10 - 2) - 3</code>. Splitting at the first one would give <code>10 - (2 - 3)</code>, which is 11.</p></details></div>
-    <div class="q"><input type="checkbox" id="q6"><label for="q6">Why aren't the outer parentheses removed from <code>(2 + 3) * (4 + 5)</code>?</label>
-      <details><summary>Answer</summary><p>They don't wrap the whole expression. The depth returns to 0 at the first <code>)</code>, before the end, so <code>isEnclosedInParentheses</code> says no and the split happens at <code>*</code>.</p></details></div>
-    <div class="q"><input type="checkbox" id="q7"><label for="q7">Why does <code>ConditionalFactory</code> receive a lambda instead of a <code>Parser</code>?</label>
-      <details><summary>Answer</summary><p>Building the 1.1 parser creates a <code>ConditionalFactory</code>. If that factory built its own 1.1 parser immediately, construction would never end. The lambda creates the sub-parser only when a block is parsed, and tests can pass in a fake one.</p></details></div>
-    <div class="q"><input type="checkbox" id="q8"><label for="q8"><code>let x: number = "hi";</code>: who rejects it, and what span is reported?</label>
-      <details><summary>Answer</summary><p><code>DeclarationFactory</code>'s literal check: a <code>number</code> containing a STRINGLITERAL. The span is only the expression, <code>"hi"</code>, shown as columns 17–21.</p></details></div>
+    <div class="q"><input type="checkbox" id="q1"><label for="q1">Trace <code>println();</code>: which file and line throw, and what does the message say?</label>
+      <details><summary>Answer</summary><p><code>PrintlnStatement</code> reads <code>println</code> and <code>(</code>, then calls <code>parseExpression</code>. <code>operand</code> takes the <code>)</code>, which isn't a value, and <span class="ref">ExpressionParser.kt:71</span> throws "Expected an expression but found ')'" at columns 9–10.</p></details></div>
+    <div class="q"><input type="checkbox" id="q2"><label for="q2">Trace <code>x 5;</code>. Why doesn't the error come from AssignmentStatement?</label>
+      <details><summary>Answer</summary><p>Its <code>startsAt</code> needs a <code>=</code> as the second token, and <code>5</code> isn't one. Nobody says yes, so <span class="ref">Grammar.kt:27</span> throws "No statement starts with 'x'".</p></details></div>
+    <div class="q"><input type="checkbox" id="q3"><label for="q3">What trees do <code>2 + 3 * 4</code> and <code>10 - 2 - 3</code> produce, and which line decides?</label>
+      <details><summary>Answer</summary><p><code>Binary +</code> (2, <code>Binary *</code> (3, 4)), and <code>Binary -</code> (<code>Binary -</code> (10, 2), 3). The right side is read with <code>precedence + 1</code> (ExpressionParser.kt:56): a higher operator is taken into the right side, an equal one isn't.</p></details></div>
+    <div class="q"><input type="checkbox" id="q4"><label for="q4">Where does <code>if (x &gt; 1) { … }</code> fail now, and why was it accepted before?</label>
+      <details><summary>Answer</summary><p>At the <code>&gt;</code>: the condition is one token, so the next <code>expect</code> wants <code>)</code> and finds <code>&gt;</code> (<span class="ref">IfStatement.kt:61</span>). The old factory read only the token after <code>(</code> and never checked what followed it.</p></details></div>
+    <div class="q"><input type="checkbox" id="q5"><label for="q5">What happens with <code>if (x) {} else {} else {}</code>, and why does it need no code of its own?</label>
+      <details><summary>Answer</summary><p><code>IfStatement</code> returns after the first <code>else</code> block. Back in the grammar, the next token is <code>else</code>, no statement starts with it, and the error is "No statement starts with 'else'" at columns 21–25.</p></details></div>
+    <div class="q"><input type="checkbox" id="q6"><label for="q6">What would happen if <code>CallStatement.startsAt</code> accepted every function name?</label>
+      <details><summary>Answer</summary><p>On any <code>println</code>, both PrintlnStatement and CallStatement would say yes, and the grammar would throw "Ambiguous grammar: PrintlnStatement, CallStatement all start here". The order they were registered in wouldn't matter.</p></details></div>
+    <div class="q"><input type="checkbox" id="q7"><label for="q7">You add <code>V1_2</code> to <code>Version</code>. What stops compiling in the parser?</label>
+      <details><summary>Answer</summary><p>Only <code>Grammar.statementsFor</code>: its <code>when</code> over the version has no <code>else</code>. Outside the parser, the lexer's <code>TokenMapper</code> and <code>InterpreterFactory</code> break too.</p></details></div>
+    <div class="q"><input type="checkbox" id="q8"><label for="q8">Which files would a <code>for</code> statement touch inside the parser?</label>
+      <details><summary>Answer</summary><p>A new <code>ForStatement</code> and the version's list in <code>Grammar</code>. The <code>;</code> inside its header is no problem, because the statement reads its own header with <code>expect</code>. Before, the splitter cut statements at every <code>;</code>.</p></details></div>
   </div>
-  <p style="margin-top:14px"><button type="button" class="reset" id="quiz-reset">Clear ticks</button></p>
 </section>
 
 <section id="tests">
   <h2>Tests</h2>
-  <p class="sub">79 tests in 10 files.</p>
+  <p class="sub">78 tests in 8 files.</p>
   <ul class="points tests">
-    <li><strong>BlockParsingTest (8):</strong> a block keeps every statement; nested conditionals don't swallow the rest; else belongs to its own if; a closing brace ends the last statement; empty blocks; a stray <code>}</code> is rejected; <code>else if</code> is rejected.</li>
-    <li><strong>StreamingPipelineTest (8):</strong> the first statement doesn't read the whole source; a few statements read only a few lines; a huge source can be traversed; InputStream input; the list API delegates to the streaming one; three positioned errors.</li>
-    <li><strong>PositionedErrorTest (12):</strong> a conditional with or without else is one statement; statements around a conditional; streaming doesn't read past a conditional; every error kind reports its span; an assignment without an expression fails like a declaration without one.</li>
-    <li><strong>ParserTests (12):</strong> assignment, declaration, several declarations on one line, end-to-end with the lexer, missing <code>;</code>, <code>{</code>, <code>}</code> or parentheses, 1.0 without conditionals, custom injected factories.</li>
-    <li><strong>DeclarationFactoryTest (11):</strong> number, string and boolean declarations; type inconsistencies; missing identifier or type; no initialiser; <code>readInput</code>/<code>readEnv</code> accepted; a string that reads like <code>=</code> is the declared value.</li>
-    <li><strong>StatementSplitterTest (3):</strong> a string that reads like a brace or a semicolon, at the top level and inside a block, doesn't cut the statement; under 1.0, <code>if</code> and <code>else</code> can be variable names.</li>
-    <li><strong>ExpressionParserTest (17):</strong> literals, precedence and parentheses, operators of the same level grouping to the left, strings that read like a parenthesis or an operator staying operands, enclosing parentheses at any depth, a call whose argument is an expression, a call as either operand of an operation, a call or operation missing an operand, and <code>println</code> rejected as a value.</li>
-    <li><strong>FunctionFactoryTest (4)</strong>, <strong>ConditionalFactoryTest (2)</strong>, <strong>PrintlnFactoryTest (2):</strong> each factory in isolation, including "multiplication has higher precedence than addition".</li>
+    <li><strong>ErrorPathTest (11):</strong> one or two tests per stage of the error path, from the lexer to the missing <code>;</code>, each with its exact message and position; an empty source.</li>
+    <li><strong>DeclarationStatementTest (15):</strong> number, string and boolean declarations; no value is <code>NilNode</code>; calls aren't type-checked; each piece (name, <code>:</code>, type) required in place; pieces in the wrong order rejected; the teachers' example; a literal of another type; <code>const</code> only from 1.1.</li>
+    <li><strong>ExpressionParserTest (17):</strong> literals, precedence and parentheses, left grouping, strings that read like operators or parentheses staying operands, calls as arguments and operands, a missing operand, <code>println</code> rejected as a value.</li>
+    <li><strong>ParserTests (13):</strong> end-to-end with the lexer, missing <code>;</code>, braces or parentheses, 1.0 without conditionals, a parser knows only its grammar's statements, two statements starting the same way.</li>
+    <li><strong>BlockParsingTest (8):</strong> a block keeps every statement; nested conditionals; <code>else</code> on its own <code>if</code>; the <code>}</code> ends the last statement; empty blocks; a stray <code>}</code>; <code>else if</code> rejected.</li>
+    <li><strong>StreamingPipelineTest (8):</strong> the first statement reads at most 2 lines; five statements at most 6; a huge source traversed; InputStream input; the list API delegates to the streaming one; three positioned errors.</li>
+    <li><strong>CallStatementTest (3)</strong> and <strong>TokenRolesTest (3):</strong> a call as a statement and its <code>;</code>; <code>println</code> isn't a call statement; strings that read like braces or semicolons; <code>if</code> and <code>else</code> as variable names in 1.0.</li>
   </ul>
 </section>
 </div>
 
 <script>
 (function(){
-  var KEY = "printscript-study-parser-quiz";
+  var KEY = "printscript-study-parser-quiz-v2";
   var boxes = Array.prototype.slice.call(document.querySelectorAll('#quiz-list input[type="checkbox"]'));
   var text = document.getElementById("progress-text");
   var bar = document.getElementById("progress-bar");

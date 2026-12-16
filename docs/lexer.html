@@ -368,10 +368,10 @@ td.mono{font-family:var(--mono);font-size:13px}
   <div class="tablewrap"><table>
     <thead><tr><th>Program under 1.0</th><th>Stopped by</th><th>What the user sees</th></tr></thead>
     <tbody>
-      <tr><td><code>const c: number = 1;</code></td><td>parser</td><td><code>const</code> is an IDENTIFIER, so the declaration has no KEYWORD: <em>Expected a KEYWORD token but found none.</em> (columns 1–16)</td></tr>
+      <tr><td><code>const c: number = 1;</code></td><td>parser</td><td><code>const</code> is an IDENTIFIER, and no statement starts with a name followed by another name: <em>No statement starts with 'const'</em> (columns 1–6)</td></tr>
       <tr><td><code>if (true) { println(1); }</code></td><td>lexer, invalid character</td><td><em>Carácter inválido encontrado: '{'</em> (columns 11–12)</td></tr>
-      <tr><td><code>let b: boolean = true;</code></td><td>parser</td><td><code>boolean</code> is an IDENTIFIER, so <code>DeclarationFactory</code> finds no DATA_TYPE (columns 1–22)</td></tr>
-      <tr><td><code>let s: string = readInput("x");</code></td><td>parser</td><td><code>readInput</code> is just an identifier in 1.0: <em>Error in operation</em> (columns 17–31)</td></tr>
+      <tr><td><code>let b: boolean = true;</code></td><td>parser</td><td><code>boolean</code> is an IDENTIFIER, so the declaration's <code>expect</code> for a type fails: <em>Expected a type after ':' but found 'boolean'</em> (columns 8–15)</td></tr>
+      <tr><td><code>let s: string = readInput("x");</code></td><td>parser</td><td><code>readInput</code> is just an identifier in 1.0, so the expression ends after it and the <code>(</code> is left over: <em>Expected ';' at the end of the statement but found '('</em> (columns 26–27)</td></tr>
     </tbody>
   </table></div>
   <p>Nothing in the lexer rejects a word for belonging to another version. A 1.1 word just isn't in 1.0's map (<span class="ref">TokenMapper.kt:42–48</span>), so 1.0 reads it as a name, and the program fails where the grammar stops making sense. The lexer itself only stops <code>{</code>, a symbol 1.0 doesn't have.</p>
@@ -422,7 +422,7 @@ td.mono{font-family:var(--mono);font-size:13px}
   <div class="decision">
     <h4>The version decides the vocabulary; the lexer makes no rulings</h4>
     <p>There's no list of words "not allowed in this version". A version is its maps (<span class="ref">TokenMapper.kt:34–38</span>), and a word it doesn't have isn't in them. The <code>words</code> map isn't a reserved-word table that overrides the version: it <em>is</em> the version.</p>
-    <p class="cost"><b>Cost</b><code>const</code> under 1.0 gets the parser's generic <em>Expected a KEYWORD token</em> instead of a tailored message. It's accurate and still positioned at column 1.</p>
+    <p class="cost"><b>Cost</b><code>const</code> under 1.0 gets the parser's generic <em>No statement starts with 'const'</em> instead of a tailored message. It's accurate and positioned at the word itself, columns 1–6.</p>
   </div>
 
   <div class="decision">

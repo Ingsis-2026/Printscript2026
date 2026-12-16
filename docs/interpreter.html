@@ -464,7 +464,7 @@ PrintEvaluator ← Print
     <div class="q"><input type="checkbox" id="q7"><label for="q7">How do the CLI and the TCK plug in output and input?</label>
       <details><summary>Answer</summary><p>Through <code>Printer</code> and <code>Reader</code>. The CLI uses <code>OutputPrinter</code> (stdout) and <code>ConsoleReader</code> (stdin); the TCK passes <code>emitter::print</code> and <code>provider::input</code>.</p></details></div>
     <div class="q"><input type="checkbox" id="q8"><label for="q8">What stops an <code>if</code> node in the 1.0 interpreter, and why does that almost never happen?</label>
-      <details><summary>Answer</summary><p>The 1.0 evaluator list has no <code>ConditionalEvaluator</code>, so you'd get "Unsupported node type: ConditionalNode". But the 1.0 lexer already rejects <code>{</code>, and the 1.0 parser has no <code>ConditionalFactory</code>.</p></details></div>
+      <details><summary>Answer</summary><p>The 1.0 evaluator list has no <code>ConditionalEvaluator</code>, so you'd get "Unsupported node type: ConditionalNode". But the 1.0 lexer already rejects <code>{</code>, and the 1.0 grammar has no <code>IfStatement</code>.</p></details></div>
   </div>
   <p style="margin-top:14px"><button type="button" class="reset" id="quiz-reset">Clear ticks</button></p>
 </section>

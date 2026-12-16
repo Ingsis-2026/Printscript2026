@@ -11,7 +11,7 @@ Empezar por [`index.html`](index.html), que enlaza al resto.
 | `overview.html` | Diagrama de componentes, flujo de datos, el Ejemplo 2 recorrido de punta a punta y las decisiones de diseño con su costo. |
 | `commons.html` | `Token`, el AST, `Version`, `DataType`, `PrintScriptException` y `ConfigurationException`. |
 | `lexer.html` | Del texto a los tokens: un scanner sobre el vocabulario de la versión, 1.0 vs 1.1 y la pereza medida. |
-| `parser.html` | `StatementSplitter` y la cadena de factories, con los árboles que producen. |
+| `parser.html` | `TokenCursor`, `Grammar` y una clase por sentencia: el antes y después del refactor, el camino de cada error y cómo se agrega una sentencia. |
 | `interpreter.html` | El ciclo de evaluadores, la traza del Ejemplo 2 y el tipado de `readInput`. |
 | `formatter.html` | El formateo por huecos entre tokens, con un antes y después por regla. |
 | `linter.html` | De la configuración a las reglas, y cómo se reportan las violaciones. |
