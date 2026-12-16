@@ -5,20 +5,16 @@ import ast.ConditionalNode
 import ast.DeclarationNode
 import ast.NilNode
 import ast.PrintNode
-import factories.ConditionalFactory
 import lexer.Lexer
 import lexer.TokenMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import token.Token
-import token.TokenPosition
-import token.TokenType
 
 /**
- * El cuerpo de un bloque se sub-parsea aparte, así que hay que cubrirlo con el mismo detalle
- * que el nivel superior: varias sentencias, bloques anidados y a quién pertenece cada `else`.
+ * Un bloque lo lee [Grammar.parseBlock] con la misma gramática del nivel superior, así que hay que
+ * cubrirlo con el mismo detalle: varias sentencias, bloques anidados y a quién pertenece cada `else`.
  */
 class BlockParsingTest {
     private val lexer = Lexer(TokenMapper("1.1"))
@@ -27,11 +23,6 @@ class BlockParsingTest {
     private fun parse(source: String) = parser.execute(lexer.execute(source))
 
     private fun blockOf(node: Any?): BlockNode = (node as ConditionalNode).thenBlock as BlockNode
-
-    private fun token(
-        type: TokenType,
-        value: String,
-    ) = Token(type, value, TokenPosition(0, 0), TokenPosition(0, 0))
 
     @Test
     fun `a block keeps every statement, not just the first`() {
@@ -98,26 +89,7 @@ class BlockParsingTest {
 
     @Test
     fun `else if is rejected instead of being parsed as a plain else`() {
-        // El splitter corta antes de llegar acá, así que se arma la sentencia a mano para
-        // cubrir el rechazo de la factory.
-        val tokens =
-            listOf(
-                token(TokenType.CONDITIONAL, "if"),
-                token(TokenType.PARENTHESIS, "("),
-                token(TokenType.IDENTIFIER, "a"),
-                token(TokenType.PARENTHESIS, ")"),
-                token(TokenType.PUNCTUATOR, "{"),
-                token(TokenType.PUNCTUATOR, "}"),
-                token(TokenType.CONDITIONAL, "else"),
-                token(TokenType.CONDITIONAL, "if"),
-                token(TokenType.PARENTHESIS, "("),
-                token(TokenType.IDENTIFIER, "b"),
-                token(TokenType.PARENTHESIS, ")"),
-                token(TokenType.PUNCTUATOR, "{"),
-                token(TokenType.PUNCTUATOR, "}"),
-            )
-
-        val exception = assertThrows<ParserException> { ConditionalFactory().createAST(tokens) }
+        val exception = assertThrows<ParserException> { parse("if (a) { } else if (b) { }").toList() }
 
         assertTrue(exception.message!!.contains("else if"), exception.message)
     }

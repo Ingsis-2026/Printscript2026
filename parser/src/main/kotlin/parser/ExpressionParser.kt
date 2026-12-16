@@ -5,81 +5,90 @@ import ast.BinaryNode
 import ast.FunctionNode
 import ast.LiteralNode
 import token.Token
+import token.TokenType
 
 /**
- * Convierte los tokens de una expresión en su nodo. Es el único lugar del parser que lo hace:
- * las declaraciones, las asignaciones, `println` y los argumentos de una llamada pasan por acá.
+ * Lee una expresión desde el cursor y se detiene en el primer token que no puede continuarla,
+ * como el `;` o el `)` que la cierra. Es el único lugar del parser que arma expresiones.
+ *
+ * La precedencia es una tabla: agregar un operador es agregar una entrada a [PRECEDENCE].
  */
 internal object ExpressionParser {
-    /** De la que liga menos a la que liga más: `a + b * c` se parte primero por el `+`. */
-    private val PRECEDENCE_LEVELS = listOf(setOf("+", "-"), setOf("*", "/"))
-
-    fun parse(tokens: List<Token>): ASTNode =
-        when {
-            isEnclosedInParentheses(tokens) -> parse(tokens.subList(1, tokens.lastIndex))
-            tokens.size == 1 -> tokens.single().toLiteral()
-            isCall(tokens) -> call(tokens)
-            else -> operation(tokens)
-        }
-
-    /** Un nombre de función seguido de su argumento entre paréntesis: en `readInput("a") + "b"` la llamada es sólo un operando. */
-    private fun isCall(tokens: List<Token>): Boolean =
-        tokens.firstOrNull()?.namesFunction == true && isEnclosedInParentheses(tokens.drop(1))
-
-    private fun call(tokens: List<Token>): FunctionNode {
-        val name = tokens.first()
-        if (name.callsPrintln) throw ParserException("println is a statement, not a value", tokens)
-        val argument = tokens.subList(2, tokens.lastIndex)
-        if (argument.isEmpty()) throw ParserException("${name.value} needs an argument", tokens)
-        return FunctionNode(
-            functionName = name.value,
-            expression = parse(argument),
-            position = name.getPosition(),
+    /** Cuanto más alto el número, más liga el operador: en `a + b * c` el `*` va primero. */
+    private val PRECEDENCE =
+        mapOf(
+            "+" to 1,
+            "-" to 1,
+            "*" to 2,
+            "/" to 2,
         )
+
+    private val OPERAND_TYPES =
+        setOf(TokenType.IDENTIFIER, TokenType.NUMBERLITERAL, TokenType.STRINGLITERAL, TokenType.BOOLEANLITERAL)
+
+    fun parse(cursor: TokenCursor): ASTNode = operation(cursor, minimumPrecedence = 0)
+
+    /** Para quien tiene los tokens de una expresión sola: tienen que formar una expresión entera. */
+    fun parse(tokens: List<Token>): ASTNode {
+        val cursor = TokenCursor(tokens)
+        val expression = parse(cursor)
+        val extra = cursor.peek()
+        if (extra != null) throw ParserException("Unexpected '${extra.value}' after the expression", listOf(extra))
+        return expression
     }
 
-    private fun operation(tokens: List<Token>): ASTNode =
-        PRECEDENCE_LEVELS.firstNotNullOfOrNull { operators -> splitAtLast(tokens, operators) }
-            ?: throw ParserException("Error in operation", tokens)
-
-    /** Parte por el último operador de [operators] que no esté dentro de un paréntesis: `a - b - c` es `(a - b) - c`. */
-    private fun splitAtLast(
-        tokens: List<Token>,
-        operators: Set<String>,
-    ): BinaryNode? {
-        val index = lastTopLevelOperator(tokens, operators) ?: return null
-        return BinaryNode(
-            left = parse(tokens.subList(0, index)),
-            right = parse(tokens.subList(index + 1, tokens.size)),
-            operator = tokens[index],
-            position = tokens[index].getPosition(),
-        )
-    }
-
-    private fun lastTopLevelOperator(
-        tokens: List<Token>,
-        operators: Set<String>,
-    ): Int? {
-        var depth = 0
-        var last: Int? = null
-        for ((index, token) in tokens.withIndex()) {
-            if (token.opensParenthesis) depth++
-            if (token.closesParenthesis) depth--
-            if (depth == 0 && operators.any { token.isOperator(it) }) last = index
+    /**
+     * Lee operandos unidos por operadores que ligan al menos [minimumPrecedence].
+     *
+     * El operando derecho se lee pidiendo una precedencia mayor, así que `a - b - c` queda
+     * `(a - b) - c` y `a + b * c` queda `a + (b * c)`.
+     */
+    private fun operation(
+        cursor: TokenCursor,
+        minimumPrecedence: Int,
+    ): ASTNode {
+        var left = operand(cursor)
+        while (true) {
+            val operator = cursor.peek() ?: break
+            val precedence = precedenceOf(operator) ?: break
+            if (precedence < minimumPrecedence) break
+            cursor.next()
+            val right = operation(cursor, precedence + 1)
+            left = BinaryNode(left = left, right = right, operator = operator, position = operator.getPosition())
         }
-        return last
+        return left
     }
 
-    /** Si el `)` del final es el que cierra el `(` del principio: en `(a + b)` sí, en `(a) + (b)` no. */
-    private fun isEnclosedInParentheses(tokens: List<Token>): Boolean {
-        if (tokens.size < 2 || !tokens.first().opensParenthesis || !tokens.last().closesParenthesis) return false
-        var depth = 0
-        for (token in tokens.subList(0, tokens.lastIndex)) {
-            if (token.opensParenthesis) depth++
-            if (token.closesParenthesis) depth--
-            if (depth == 0) return false
+    private fun precedenceOf(token: Token): Int? = if (token.getType() == TokenType.OPERATOR) PRECEDENCE[token.value] else null
+
+    /** Un valor suelto: un literal, una variable, una llamada o una expresión entre paréntesis. */
+    private fun operand(cursor: TokenCursor): ASTNode {
+        val token = cursor.expect("an expression") { true }
+        return when {
+            token.opensParenthesis -> parenthesized(cursor)
+            token.namesFunction -> call(token, cursor)
+            token.getType() in OPERAND_TYPES -> token.toLiteral()
+            else -> throw ParserException("Expected an expression but found '${token.value}'", listOf(token))
         }
-        return true
+    }
+
+    private fun parenthesized(cursor: TokenCursor): ASTNode {
+        val inside = parse(cursor)
+        cursor.expect("')'") { it.closesParenthesis }
+        return inside
+    }
+
+    /** Una llamada como `readInput("nombre?")`: el argumento es otra expresión. */
+    private fun call(
+        name: Token,
+        cursor: TokenCursor,
+    ): FunctionNode {
+        if (name.callsPrintln) throw ParserException("println is a statement, not a value", listOf(name))
+        cursor.expect("'(' after ${name.value}") { it.opensParenthesis }
+        if (cursor.peek()?.closesParenthesis == true) throw ParserException("${name.value} needs an argument", listOf(name))
+        val argument = parse(cursor)
+        cursor.expect("')' to close the call to ${name.value}") { it.closesParenthesis }
+        return FunctionNode(functionName = name.value, expression = argument, position = name.getPosition())
     }
 }
 

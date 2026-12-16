@@ -117,16 +117,16 @@ class StreamingPipelineTest {
     }
 
     @Test
-    fun `an unterminated statement reports its span`() {
+    fun `an unterminated statement reports where the semicolon is missing`() {
         val exception =
             assertThrows<ParserException> {
                 parser.execute(lexer.execute("let a : number = 1"))
             }
 
-        assertEquals("las sentencias deben finalizar con \";\", \"}\" o \"{\"", exception.message)
+        // El `;` faltaba justo después del último token: el error se ubica donde termina el `1`.
+        assertEquals("Expected ';' at the end of the statement but the code ended", exception.message)
         assertEquals(0, exception.startPosition?.row)
-        assertEquals(0, exception.startPosition?.column)
-        assertEquals(18, exception.endPosition?.column)
+        assertEquals(18, exception.startPosition?.column)
     }
 
     @Test

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import parser.Parser
+import parser.ParserException
 import java.util.Scanner
 
 class ProgramTest {
@@ -150,12 +151,13 @@ class ProgramTest {
 
     @Test
     fun `the name of a data type is not a value`() {
+        // Lo rechaza el parser, antes de ejecutar nada: `number` no puede empezar una expresión.
         val exception =
-            assertThrows<InterpreterException> {
+            assertThrows<ParserException> {
                 runProgram("let x: string = number;\nprintln(x);", "1.0")
             }
 
-        assertEquals("Unsupported literal type: DATA_TYPE", exception.message)
+        assertEquals("Expected an expression but found 'number'", exception.message)
     }
 
     @Test

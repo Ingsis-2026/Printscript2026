@@ -35,8 +35,9 @@ class PrintScriptCliTest {
         val exitCode = cli().run(listOf("validation", "$resources/testWithoutSemicolon.txt"))
 
         assertEquals(PrintScriptCli.EXIT_ERROR, exitCode)
-        assertTrue(output.errorText().contains("línea 1, columna 1"))
-        assertTrue(output.errorText().contains("hasta línea 1, columna 11"))
+        // El `;` falta al final de `println(5)`: el error se ubica donde termina el `)`.
+        assertTrue(output.errorText().contains("Expected ';' at the end of the statement"))
+        assertTrue(output.errorText().contains("línea 1, columna 11"))
     }
 
     @Test
@@ -119,8 +120,9 @@ class PrintScriptCliTest {
         val exitCode = cli().run(listOf("validation", "$resources/constDeclaration.ps"))
 
         assertEquals(PrintScriptCli.EXIT_ERROR, exitCode)
-        assertTrue(output.errorText().contains("Expected a KEYWORD token"))
-        assertTrue(output.errorText().contains("línea 1, columna 1"))
+        // En 1.0 `const` no es keyword: es un nombre, y ninguna sentencia empieza con un nombre seguido de otro.
+        assertTrue(output.errorText().contains("No statement starts with 'const'"))
+        assertTrue(output.errorText().contains("desde línea 1, columna 1 hasta línea 1, columna 6"))
     }
 
     @Test

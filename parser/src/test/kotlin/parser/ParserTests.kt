@@ -6,12 +6,13 @@ import ast.DataType
 import ast.DeclarationNode
 import ast.LiteralNode
 import ast.PrintNode
-import factories.ConditionalFactory
 import lexer.Lexer
 import lexer.TokenMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import statements.DeclarationStatement
+import statements.PrintlnStatement
 import token.Token
 import token.TokenPosition
 import token.TokenType
@@ -161,14 +162,13 @@ class ParserTests {
     fun `test incorrect statement without ending symbol throws exception`() {
         val tokens =
             listOf(
-                Token(TokenType.CONDITIONAL, "if", startPos, endPos),
                 Token(TokenType.IDENTIFIER, "x", startPos, endPos),
                 Token(TokenType.ASSIGNATION, "=", startPos, endPos),
                 Token(TokenType.NUMBERLITERAL, "10", startPos, endPos),
             )
 
-        val exception = assertThrows<Exception> { parser.execute(tokens) }
-        assertEquals("las sentencias deben finalizar con \";\", \"}\" o \"{\"", exception.message)
+        val exception = assertThrows<ParserException> { parser.execute(tokens) }
+        assertEquals("Expected ';' at the end of the statement but the code ended", exception.message)
     }
 
     @Test
@@ -180,7 +180,7 @@ class ParserTests {
                 Token(TokenType.BOOLEANLITERAL, "true", startPos, endPos),
                 Token(TokenType.PARENTHESIS, ")", startPos, endPos),
                 // Missing opening brace {
-                Token(TokenType.KEYWORD, "println", startPos, endPos),
+                Token(TokenType.FUNCTION, "println", startPos, endPos),
                 Token(TokenType.PARENTHESIS, "(", startPos, endPos),
                 Token(TokenType.STRINGLITERAL, "\"if block\"", startPos, endPos),
                 Token(TokenType.PARENTHESIS, ")", startPos, endPos),
@@ -188,8 +188,8 @@ class ParserTests {
                 Token(TokenType.PUNCTUATOR, "}", startPos, endPos),
             )
 
-        val exception = assertThrows<RuntimeException> { ConditionalFactory().createAST(tokens) }
-        assertEquals("Error parsing block: missing or unbalanced braces", exception.message)
+        val exception = assertThrows<ParserException> { parser.execute(tokens) }
+        assertEquals("Expected '{' but found 'println'", exception.message)
     }
 
     @Test
@@ -201,7 +201,7 @@ class ParserTests {
                 Token(TokenType.BOOLEANLITERAL, "true", startPos, endPos),
                 Token(TokenType.PARENTHESIS, ")", startPos, endPos),
                 Token(TokenType.PUNCTUATOR, "{", startPos, endPos),
-                Token(TokenType.KEYWORD, "println", startPos, endPos),
+                Token(TokenType.FUNCTION, "println", startPos, endPos),
                 Token(TokenType.PARENTHESIS, "(", startPos, endPos),
                 Token(TokenType.STRINGLITERAL, "\"if block\"", startPos, endPos),
                 Token(TokenType.PARENTHESIS, ")", startPos, endPos),
@@ -209,8 +209,8 @@ class ParserTests {
                 // Missing closing brace }
             )
 
-        val exception = assertThrows<RuntimeException> { ConditionalFactory().createAST(tokens) }
-        assertEquals("Error parsing block: missing or unbalanced braces", exception.message)
+        val exception = assertThrows<ParserException> { parser.execute(tokens) }
+        assertEquals("Expected '}' to close this block but the code ended", exception.message)
     }
 
     @Test
@@ -275,8 +275,8 @@ class ParserTests {
     }
 
     @Test
-    fun `test parser with custom injected factories`() {
-        val customParser = Parser(listOf(factories.PrintlnFactory()))
+    fun `a parser only knows the statements of its grammar`() {
+        val customParser = Parser(Grammar(listOf(PrintlnStatement())))
         val printTokens =
             listOf(
                 Token(TokenType.FUNCTION, "println", startPos, endPos),
@@ -288,5 +288,14 @@ class ParserTests {
         val result = customParser.execute(printTokens)
         assertEquals(1, result.size)
         assertEquals(true, result[0] is PrintNode)
+    }
+
+    @Test
+    fun `two statements that start the same way are a grammar error, not a matter of order`() {
+        val ambiguous = Parser(Grammar(listOf(DeclarationStatement(), DeclarationStatement())))
+        val tokens = listOf(Token(TokenType.KEYWORD, "let", startPos, endPos))
+
+        val exception = assertThrows<IllegalStateException> { ambiguous.execute(tokens) }
+        assertEquals("Ambiguous grammar: DeclarationStatement, DeclarationStatement all start here", exception.message)
     }
 }
