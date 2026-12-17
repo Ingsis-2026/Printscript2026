@@ -2,6 +2,7 @@ package parser
 
 import ast.BinaryNode
 import ast.FunctionNode
+import ast.LiteralKind
 import ast.LiteralNode
 import lexer.Lexer
 import lexer.TokenMapper
@@ -36,7 +37,7 @@ class ExpressionParserTest {
             )
         val result = parser.parse(tokens)
         assertTrue(result is BinaryNode)
-        assertEquals("+", (result as BinaryNode).operator.value)
+        assertEquals("+", (result as BinaryNode).operator.symbol)
         assertEquals("3", (result.left as LiteralNode).value)
         assertEquals("4", (result.right as LiteralNode).value)
     }
@@ -53,7 +54,7 @@ class ExpressionParserTest {
             )
         val result = parser.parse(tokens)
         assertTrue(result is BinaryNode)
-        assertEquals("+", (result as BinaryNode).operator.value)
+        assertEquals("+", (result as BinaryNode).operator.symbol)
         assertEquals("3", (result.left as LiteralNode).value)
         assertEquals("4", (result.right as LiteralNode).value)
     }
@@ -71,13 +72,13 @@ class ExpressionParserTest {
         val result = parser.parse(tokens)
 
         assertTrue(result is BinaryNode)
-        assertEquals("+", (result as BinaryNode).operator.value)
+        assertEquals("+", (result as BinaryNode).operator.symbol)
         assertEquals("2", (result.left as LiteralNode).value)
 
         // Verify the right side is another BinaryNode for the multiplication
         assertTrue(result.right is BinaryNode)
         val rightNode = result.right as BinaryNode
-        assertEquals("*", rightNode.operator.value)
+        assertEquals("*", rightNode.operator.symbol)
         assertEquals("3", (rightNode.left as LiteralNode).value)
         assertEquals("4", (rightNode.right as LiteralNode).value)
     }
@@ -88,8 +89,8 @@ class ExpressionParserTest {
     fun `a string that reads like a parenthesis is an operand`() {
         val result = parseExpression("\"(\" + 1") as BinaryNode
 
-        assertEquals("+", result.operator.value)
-        assertEquals(TokenType.STRINGLITERAL, (result.left as LiteralNode).type)
+        assertEquals("+", result.operator.symbol)
+        assertEquals(LiteralKind.STRING, (result.left as LiteralNode).kind)
         assertEquals("(", (result.left as LiteralNode).value)
     }
 
@@ -98,7 +99,7 @@ class ExpressionParserTest {
         val result = parseExpression("\"a\" + \"+\" + \"b\"") as BinaryNode
 
         val middle = (result.left as BinaryNode).right as LiteralNode
-        assertEquals(TokenType.STRINGLITERAL, middle.type)
+        assertEquals(LiteralKind.STRING, middle.kind)
         assertEquals("+", middle.value)
     }
 
@@ -106,15 +107,15 @@ class ExpressionParserTest {
     fun `real parentheses still group`() {
         val result = parseExpression("(1 + 2) * 3") as BinaryNode
 
-        assertEquals("*", result.operator.value)
-        assertEquals("+", (result.left as BinaryNode).operator.value)
+        assertEquals("*", result.operator.symbol)
+        assertEquals("+", (result.left as BinaryNode).operator.symbol)
     }
 
     @Test
     fun `operators of the same level group to the left`() {
         val result = parseExpression("10 - 2 - 3") as BinaryNode
 
-        assertEquals("-", (result.left as BinaryNode).operator.value)
+        assertEquals("-", (result.left as BinaryNode).operator.symbol)
         assertEquals("3", (result.right as LiteralNode).value)
     }
 
@@ -122,8 +123,8 @@ class ExpressionParserTest {
     fun `multiplication and division also group to the left`() {
         val result = parseExpression("8 / 2 * 2") as BinaryNode
 
-        assertEquals("*", result.operator.value)
-        assertEquals("/", (result.left as BinaryNode).operator.value)
+        assertEquals("*", result.operator.symbol)
+        assertEquals("/", (result.left as BinaryNode).operator.symbol)
     }
 
     private fun parseExpression11(source: String) = parser.parse(Lexer(TokenMapper("1.1")).execute(source))
@@ -139,7 +140,7 @@ class ExpressionParserTest {
     fun `parentheses that close before the end do not enclose the expression`() {
         val result = parseExpression("(1) + (2)") as BinaryNode
 
-        assertEquals("+", result.operator.value)
+        assertEquals("+", result.operator.symbol)
     }
 
     @Test
@@ -147,14 +148,14 @@ class ExpressionParserTest {
         val result = parseExpression11("readInput(\"a\" + \"b\")") as FunctionNode
 
         assertEquals("readInput", result.functionName)
-        assertEquals("+", (result.expression as BinaryNode).operator.value)
+        assertEquals("+", (result.expression as BinaryNode).operator.symbol)
     }
 
     @Test
     fun `a call can be the left operand of an operation`() {
         val result = parseExpression11("readInput(\"a\") + \"b\"") as BinaryNode
 
-        assertEquals("+", result.operator.value)
+        assertEquals("+", result.operator.symbol)
         assertEquals("readInput", (result.left as FunctionNode).functionName)
         assertEquals("b", (result.right as LiteralNode).value)
     }
@@ -163,7 +164,7 @@ class ExpressionParserTest {
     fun `a call can be the right operand of an operation`() {
         val result = parseExpression11("\"a\" + readInput(\"b\")") as BinaryNode
 
-        assertEquals("+", result.operator.value)
+        assertEquals("+", result.operator.symbol)
         assertEquals("a", (result.left as LiteralNode).value)
         assertEquals("readInput", (result.right as FunctionNode).functionName)
     }

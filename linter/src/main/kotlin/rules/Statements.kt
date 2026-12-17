@@ -7,11 +7,11 @@ import ast.BlockNode
 import ast.ConditionalNode
 import ast.DeclarationNode
 import ast.FunctionNode
+import ast.LiteralKind
 import ast.LiteralNode
 import ast.NilNode
 import ast.PrintNode
 import token.TokenPosition
-import token.TokenType
 
 /**
  * Las sentencias que hay en [node], empezando por sí mismo.
@@ -45,7 +45,7 @@ internal fun identifiersIn(node: ASTNode): Sequence<Identifier> =
         is DeclarationNode -> sequenceOf(Identifier(node.id, node.position))
         is AssignationNode -> sequenceOf(Identifier(node.id, node.position))
         is LiteralNode ->
-            if (node.type == TokenType.IDENTIFIER) sequenceOf(Identifier(node.value, node.position)) else emptySequence()
+            if (node.kind == LiteralKind.IDENTIFIER) sequenceOf(Identifier(node.value, node.position)) else emptySequence()
         else -> emptySequence()
     }
 

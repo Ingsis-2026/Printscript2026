@@ -5,6 +5,7 @@ import ast.BinaryNode
 import ast.DataType
 import ast.DeclarationNode
 import ast.FunctionNode
+import ast.LiteralKind
 import ast.LiteralNode
 import ast.NilNode
 import parser.Grammar
@@ -81,10 +82,10 @@ class DeclarationStatement : StatementParser {
         }
 
     private fun literalTypeOf(literal: LiteralNode): DataType? =
-        when (literal.type) {
-            TokenType.NUMBERLITERAL -> DataType.NUMBER
-            TokenType.STRINGLITERAL -> DataType.STRING
-            TokenType.BOOLEANLITERAL -> DataType.BOOLEAN
-            else -> null
+        when (literal.kind) {
+            LiteralKind.NUMBER -> DataType.NUMBER
+            LiteralKind.STRING -> DataType.STRING
+            LiteralKind.BOOLEAN -> DataType.BOOLEAN
+            LiteralKind.IDENTIFIER -> null
         }
 }

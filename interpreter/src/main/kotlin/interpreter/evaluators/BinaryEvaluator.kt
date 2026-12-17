@@ -3,6 +3,7 @@ package interpreter.evaluators
 import ast.ASTNode
 import ast.BinaryNode
 import ast.DataType
+import ast.Operator
 import interpreter.ExternalInput
 import interpreter.Interpreter
 import interpreter.InterpreterException
@@ -17,14 +18,13 @@ class BinaryEvaluator : NodeEvaluator<BinaryNode> {
         val leftValue = operandValue(node.left, interpreter) ?: throw InterpreterException("Invalid left operand")
         val rightValue = operandValue(node.right, interpreter) ?: throw InterpreterException("Invalid right operand")
 
-        return when (val operator = node.operator.value) {
-            "+" -> add(leftValue, rightValue)
-            "-" -> subtract(leftValue, rightValue)
-            "*" -> multiply(leftValue, rightValue)
-            "/" -> divide(leftValue, rightValue)
-            ">" -> isGreaterThan(leftValue, rightValue)
-            "<" -> isLessThan(leftValue, rightValue)
-            else -> throw InterpreterException("Unsupported operator: $operator")
+        return when (node.operator) {
+            Operator.PLUS -> add(leftValue, rightValue)
+            Operator.MINUS -> subtract(leftValue, rightValue)
+            Operator.TIMES -> multiply(leftValue, rightValue)
+            Operator.DIVIDE -> divide(leftValue, rightValue)
+            Operator.GREATER -> isGreaterThan(leftValue, rightValue)
+            Operator.LESS -> isLessThan(leftValue, rightValue)
         }
     }
 

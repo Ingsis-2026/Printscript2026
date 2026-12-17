@@ -3,7 +3,9 @@ package parser
 import ast.ASTNode
 import ast.BinaryNode
 import ast.FunctionNode
+import ast.LiteralKind
 import ast.LiteralNode
+import ast.Operator
 import token.Token
 import token.TokenType
 
@@ -17,11 +19,13 @@ internal object ExpressionParser {
     /** Cuanto más alto el número, más liga el operador: en `a + b * c` el `*` va primero. */
     private val PRECEDENCE =
         mapOf(
-            "+" to 1,
-            "-" to 1,
-            "*" to 2,
-            "/" to 2,
+            Operator.PLUS to 1,
+            Operator.MINUS to 1,
+            Operator.TIMES to 2,
+            Operator.DIVIDE to 2,
         )
+
+    private val OPERATORS = Operator.entries.associateBy { it.symbol }
 
     private val OPERAND_TYPES =
         setOf(TokenType.IDENTIFIER, TokenType.NUMBERLITERAL, TokenType.STRINGLITERAL, TokenType.BOOLEANLITERAL)
@@ -49,17 +53,18 @@ internal object ExpressionParser {
     ): ASTNode {
         var left = operand(cursor)
         while (true) {
-            val operator = cursor.peek() ?: break
-            val precedence = precedenceOf(operator) ?: break
+            val token = cursor.peek() ?: break
+            val operator = operatorOf(token) ?: break
+            val precedence = PRECEDENCE[operator] ?: break
             if (precedence < minimumPrecedence) break
             cursor.next()
             val right = operation(cursor, precedence + 1)
-            left = BinaryNode(left = left, right = right, operator = operator, position = operator.getPosition())
+            left = BinaryNode(left = left, right = right, operator = operator, position = token.getPosition())
         }
         return left
     }
 
-    private fun precedenceOf(token: Token): Int? = if (token.getType() == TokenType.OPERATOR) PRECEDENCE[token.value] else null
+    private fun operatorOf(token: Token): Operator? = if (token.getType() == TokenType.OPERATOR) OPERATORS[token.value] else null
 
     /** Un valor suelto: un literal, una variable, una llamada o una expresión entre paréntesis. */
     private fun operand(cursor: TokenCursor): ASTNode {
@@ -92,4 +97,14 @@ internal object ExpressionParser {
     }
 }
 
-internal fun Token.toLiteral(): LiteralNode = LiteralNode(value = value, type = getType(), position = getPosition())
+internal fun Token.toLiteral(): LiteralNode = LiteralNode(value = value, kind = literalKindOf(this), position = getPosition())
+
+/** El único lugar donde la clase de un token pasa a ser la clase de un valor del árbol. */
+private fun literalKindOf(token: Token): LiteralKind =
+    when (token.getType()) {
+        TokenType.NUMBERLITERAL -> LiteralKind.NUMBER
+        TokenType.STRINGLITERAL -> LiteralKind.STRING
+        TokenType.BOOLEANLITERAL -> LiteralKind.BOOLEAN
+        TokenType.IDENTIFIER -> LiteralKind.IDENTIFIER
+        else -> throw ParserException("Expected a value but found '${token.value}'", listOf(token))
+    }

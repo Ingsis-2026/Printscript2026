@@ -1,23 +1,36 @@
 package ast
 
-import token.Token
 import token.TokenPosition
-import token.TokenType
 
 sealed class ASTNode {
     abstract val position: TokenPosition
 }
 
+/** Qué clase de valor es un [LiteralNode]. Lo decide el parser; quien recorre el árbol no ve tokens. */
+enum class LiteralKind { NUMBER, STRING, BOOLEAN, IDENTIFIER }
+
+/** Las operaciones que puede tener un [BinaryNode]. [symbol] es cómo se escribe en el fuente. */
+enum class Operator(
+    val symbol: String,
+) {
+    PLUS("+"),
+    MINUS("-"),
+    TIMES("*"),
+    DIVIDE("/"),
+    GREATER(">"),
+    LESS("<"),
+}
+
 data class LiteralNode(
     val value: String,
-    val type: TokenType,
+    val kind: LiteralKind,
     override val position: TokenPosition,
 ) : ASTNode()
 
 data class BinaryNode(
     val left: ASTNode,
     val right: ASTNode,
-    val operator: Token,
+    val operator: Operator,
     override val position: TokenPosition,
 ) : ASTNode()
 

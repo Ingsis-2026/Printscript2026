@@ -3,13 +3,13 @@ package interpreter
 import ast.AssignationNode
 import ast.DataType
 import ast.DeclarationNode
+import ast.LiteralKind
 import ast.LiteralNode
 import ast.NilNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import token.TokenPosition
-import token.TokenType
 
 /**
  * Una variable declarada sin valor ya está declarada, y las dos reglas que dependen de eso
@@ -38,8 +38,8 @@ class ValuelessDeclarationTests {
     private fun assignment(
         name: String,
         value: String,
-        type: TokenType,
-    ) = AssignationNode(name, LiteralNode(value, type, position), position)
+        kind: LiteralKind,
+    ) = AssignationNode(name, LiteralNode(value, kind, position), position)
 
     @Test
     fun `redeclaring a variable that was declared without a value fails`() {
@@ -73,7 +73,7 @@ class ValuelessDeclarationTests {
 
         val exception =
             assertThrows<InterpreterException> {
-                interpreter.execute(assignment("c", "20", TokenType.NUMBERLITERAL))
+                interpreter.execute(assignment("c", "20", LiteralKind.NUMBER))
             }
 
         assertEquals("No es posible reasignar una variable de tipo const", exception.message)
@@ -84,7 +84,7 @@ class ValuelessDeclarationTests {
         val interpreter = Interpreter(printer, reader)
         interpreter.execute(valuelessDeclaration("n", DataType.NUMBER))
 
-        interpreter.execute(assignment("n", "7", TokenType.NUMBERLITERAL))
+        interpreter.execute(assignment("n", "7", LiteralKind.NUMBER))
 
         assertEquals(7, interpreter.variables.valueOf("n"))
     }

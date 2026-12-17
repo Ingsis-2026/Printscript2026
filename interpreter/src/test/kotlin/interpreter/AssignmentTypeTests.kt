@@ -1,12 +1,12 @@
 package interpreter
 
 import ast.AssignationNode
+import ast.LiteralKind
 import ast.LiteralNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import token.TokenPosition
-import token.TokenType
 
 /**
  * Reasignación de variables de todo tipo soportado, no sólo Int y String: un booleano y un
@@ -26,15 +26,15 @@ class AssignmentTypeTests {
     private fun assignation(
         id: String,
         value: String,
-        type: TokenType,
-    ) = AssignationNode(id, LiteralNode(value, type, position), position)
+        kind: LiteralKind,
+    ) = AssignationNode(id, LiteralNode(value, kind, position), position)
 
     @Test
     fun `a boolean variable can be reassigned to another boolean`() {
         val interpreter = Interpreter(printer, reader)
-        interpreter.execute(assignation("flag", "true", TokenType.BOOLEANLITERAL))
+        interpreter.execute(assignation("flag", "true", LiteralKind.BOOLEAN))
 
-        val result = interpreter.execute(assignation("flag", "false", TokenType.BOOLEANLITERAL))
+        val result = interpreter.execute(assignation("flag", "false", LiteralKind.BOOLEAN))
 
         assertEquals(false, result)
         assertEquals(false, interpreter.variables.valueOf("flag"))
@@ -45,7 +45,7 @@ class AssignmentTypeTests {
         val interpreter = Interpreter(printer, reader)
         interpreter.variables.assign("ratio", 1.5)
 
-        val result = interpreter.execute(assignation("ratio", "2.5", TokenType.NUMBERLITERAL))
+        val result = interpreter.execute(assignation("ratio", "2.5", LiteralKind.NUMBER))
 
         assertEquals(2.5, result)
     }
@@ -53,11 +53,11 @@ class AssignmentTypeTests {
     @Test
     fun `reassigning a boolean with a string still fails`() {
         val interpreter = Interpreter(printer, reader)
-        interpreter.execute(assignation("flag", "true", TokenType.BOOLEANLITERAL))
+        interpreter.execute(assignation("flag", "true", LiteralKind.BOOLEAN))
 
         val exception =
             assertThrows<InterpreterException> {
-                interpreter.execute(assignation("flag", "texto", TokenType.STRINGLITERAL))
+                interpreter.execute(assignation("flag", "texto", LiteralKind.STRING))
             }
         assertEquals("Invalid expression for type boolean", exception.message)
     }
@@ -69,7 +69,7 @@ class AssignmentTypeTests {
         val original = System.out
         try {
             System.setOut(java.io.PrintStream(outputStream))
-            interpreter.execute(assignation("x", "30", TokenType.NUMBERLITERAL))
+            interpreter.execute(assignation("x", "30", LiteralKind.NUMBER))
         } finally {
             System.setOut(original)
         }

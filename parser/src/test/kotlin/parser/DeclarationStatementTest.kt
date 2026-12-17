@@ -3,6 +3,7 @@ package parser
 import ast.DataType
 import ast.DeclarationNode
 import ast.FunctionNode
+import ast.LiteralKind
 import ast.LiteralNode
 import ast.NilNode
 import lexer.Lexer
@@ -10,7 +11,6 @@ import lexer.TokenMapper
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import token.TokenPosition
-import token.TokenType
 import kotlin.test.assertEquals
 
 /**
@@ -64,7 +64,7 @@ class DeclarationStatementTest {
     fun `a string that reads like an equals sign is the declared value`() {
         val value = declaration("let s: string = \"=\";").expression as LiteralNode
 
-        assertEquals(TokenType.STRINGLITERAL, value.type)
+        assertEquals(LiteralKind.STRING, value.kind)
         assertEquals("=", value.value)
     }
 

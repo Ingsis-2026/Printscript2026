@@ -2,6 +2,7 @@ package interpreter
 
 import ast.DataType
 import ast.FunctionNode
+import ast.LiteralKind
 import ast.LiteralNode
 import ast.PrintNode
 import lexer.Lexer
@@ -12,7 +13,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import parser.Parser
 import token.TokenPosition
-import token.TokenType
 
 /**
  * `readInput` y `readEnv` devuelven un tipo compatible con el de la variable que recibe el
@@ -128,7 +128,7 @@ class ExternalInputTypingTest {
         val call =
             FunctionNode(
                 "readInput",
-                LiteralNode("v: ", TokenType.STRINGLITERAL, position),
+                LiteralNode("v: ", LiteralKind.STRING, position),
                 position,
             )
         val interpreter = Interpreter.forVersion("1.1", printer, readerOf("5"))
