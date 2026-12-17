@@ -332,13 +332,13 @@ td:first-child{white-space:nowrap}
     <h3>Parser: four statements, four nodes</h3>
     <p>For each statement, the grammar asks every statement of the version whether it starts at the cursor (<span class="ref">Grammar.kt:24</span>). For <code>let c: number = a / b</code>, only <code>DeclarationStatement</code> says yes, because the first token is a KEYWORD. In version 1.0 there is no <code>IfStatement</code> in the list to ask. It reads <code>let</code>, <code>c</code>, <code>:</code> and <code>number</code> in order, then the expression up to the <code>;</code>. The declared type is <code>number</code> and the expression has no string or boolean literals, so the static check passes. For the last statement, <code>PrintlnStatement</code> matches.</p>
 <pre>DeclarationNode  id=c  let : number        <span class="c">@2:4   position = the identifier</span>
-└─ BinaryNode "/"                          <span class="c">@2:18  ExpressionParser split at "/"</span>
+└─ BinaryNode "/"                          <span class="c">@2:18  operator Operator.DIVIDE</span>
    ├─ LiteralNode IDENTIFIER a             <span class="c">@2:16</span>
    └─ LiteralNode IDENTIFIER b             <span class="c">@2:20</span>
 
 PrintNode                                  <span class="c">@4:0</span>
 └─ BinaryNode "+"                          <span class="c">@4:19</span>
-   ├─ LiteralNode STRINGLITERAL "Result: " <span class="c">@4:8</span>
+   ├─ LiteralNode STRING "Result: "        <span class="c">@4:8</span>
    └─ LiteralNode IDENTIFIER c             <span class="c">@4:21</span></pre>
 
     <h3>Interpreter: one node at a time</h3>
@@ -388,14 +388,14 @@ println("Result: " + c);</pre></td>
     <h3>What's in it</h3>
     <ol class="steps">
       <li><div><strong>Tokens.</strong> <span class="ref">TokenType.kt:3</span> lists 13 categories (IDENTIFIER, KEYWORD, DATA_TYPE, FUNCTION, CONDITIONAL…), each one the lexer can emit. <span class="ref">TokenPosition.kt:3</span> is a 0-based <code>(row, column)</code>. <span class="ref">Token.kt:7–12</span> is an immutable data class carrying both a start and an end position. Having the end position is what lets errors report the full range the assignment asks for (<span class="ref">Token.kt:17–21</span>).</div></li>
-      <li><div><strong>The AST.</strong> <span class="ref">ASTNode.kt:7</span> is a <code>sealed class</code> in which every node has a <code>position</code>. There are nine node types: <code>LiteralNode</code> :11, <code>BinaryNode</code> :17, <code>PrintNode</code> :24, <code>DeclarationNode</code> :29, <code>AssignationNode</code> :37, <code>BlockNode</code> :43, <code>ConditionalNode</code> :48, <code>FunctionNode</code> :56, and <code>NilNode</code> :62, a null object used for "no value". A declaration's type is a <code>DataType</code> (<span class="ref">DataType.kt:4</span>), the enum every module uses for <code>number</code>, <code>string</code> and <code>boolean</code>. <code>ConditionalNode.condition</code> is typed <code>LiteralNode</code>, which encodes the 1.1 rule that an <code>if</code> takes only a boolean variable or literal.</div></li>
+      <li><div><strong>The AST.</strong> <span class="ref">ASTNode.kt:5</span> is a <code>sealed class</code> in which every node has a <code>position</code>. There are nine node types: <code>LiteralNode</code> :11, <code>BinaryNode</code> :17, <code>PrintNode</code> :24, <code>DeclarationNode</code> :29, <code>AssignationNode</code> :37, <code>BlockNode</code> :43, <code>ConditionalNode</code> :48, <code>FunctionNode</code> :56, and <code>NilNode</code> :62, a null object used for "no value". A declaration's type is a <code>DataType</code> (<span class="ref">DataType.kt:4</span>), the enum every module uses for <code>number</code>, <code>string</code> and <code>boolean</code>. <code>ConditionalNode.condition</code> is typed <code>LiteralNode</code>, which encodes the 1.1 rule that an <code>if</code> takes only a boolean variable or literal.</div></li>
       <li><div><strong>Errors.</strong> <span class="ref">PrintScriptException.kt:14–18</span> is an abstract <code>RuntimeException</code> with optional start and end positions. <code>describe()</code> at :20 converts to 1-based coordinates and prints <em>"desde línea X, columna Y hasta línea …"</em>, or a single point when start equals end (:29). <code>LexerException</code>, <code>ParserException</code> and <code>InterpreterException</code> all extend it.</div></li>
     </ol>
 
     <h3>Decisions to defend</h3>
     <dl class="decisions">
       <div class="decision"><dt>Position travels as data, not inside the message<small>PrintScriptException.kt:8–11</small></dt><dd>Tests can compare clean messages, and each front end formats the location its own way: the CLI in Spanish, the TCK adapter as-is. The CLI catches a single exception type and never needs to know which stage failed (<span class="ref">PrintScriptCli.kt:30</span>).</dd></div>
-      <div class="decision"><dt>Sealed AST<small>ASTNode.kt:7</small></dt><dd>The compiler checks every exhaustive <code>when</code>, so a new language construct can't be silently ignored by a consumer. This matters because the assignment says the language will grow.</dd></div>
+      <div class="decision"><dt>Sealed AST<small>ASTNode.kt:5</small></dt><dd>The compiler checks every exhaustive <code>when</code>, so a new language construct can't be silently ignored by a consumer. This matters because the assignment says the language will grow.</dd></div>
       <div class="decision"><dt>A shared module instead of duplicating types<small>*/build.gradle.kts</small></dt><dd>This gives low coupling: tools depend on a small, stable contract rather than on each other. Parser and interpreter need nothing else (Figure 2).</dd></div>
     </dl>
 
@@ -465,18 +465,19 @@ println("Result: " + c);</pre></td>
         <tr><td><span class="ref">PrintlnStatement.kt</span></td><td>the function <code>println</code></td><td><code>println</code>, <code>(</code>, expression, <code>)</code>, <code>;</code>. It reads its own parentheses because <code>println</code> isn't a value.</td></tr>
         <tr><td><span class="ref">CallStatement.kt</span></td><td>a function that isn't <code>println</code></td><td>the whole call as an expression, then <code>;</code>, like <code>readInput("n?");</code>.</td></tr>
         <tr><td><span class="ref">IfStatement.kt</span></td><td>the CONDITIONAL <code>if</code> (1.1 only)</td><td><code>if</code>, <code>(</code>, one variable or boolean, <code>)</code>, a block, then an optional <code>else</code> and block. <code>else if</code> is rejected; no <code>;</code> after the <code>}</code>.</td></tr>
-        <tr><td><span class="ref">ExpressionParser.kt:16</span></td><td>—</td><td>The one place expressions are built: precedence climbing over a table (:18–24). An operand is a literal or variable, a parenthesized expression or a call (:65–73), so in <code>"a" + readInput("b")</code> the call is just an operand. It stops at the first token that can't continue the expression, like <code>;</code> or <code>)</code>, and leaves it to the statement.</td></tr>
+        <tr><td><span class="ref">ExpressionParser.kt:18</span></td><td>—</td><td>The one place expressions are built: precedence climbing over a table (:20–26). An operand is a literal or variable, a parenthesized expression or a call (:70–78), so in <code>"a" + readInput("b")</code> the call is just an operand. It stops at the first token that can't continue the expression, like <code>;</code> or <code>)</code>, and leaves it to the statement.</td></tr>
       </tbody>
     </table></div>
 
     <h3>How precedence works</h3>
-<pre><span class="c">// ExpressionParser.kt:18–24, :46–58: the right side binds tighter than what's on its left</span>
-private val PRECEDENCE = mapOf("+" to 1, "-" to 1, "*" to 2, "/" to 2)
+<pre><span class="c">// ExpressionParser.kt:20–26, :50–63: the right side binds tighter than what's on its left</span>
+private val PRECEDENCE = mapOf(Operator.PLUS to 1, Operator.MINUS to 1, Operator.TIMES to 2, Operator.DIVIDE to 2)
 
 var left = operand(cursor)
 while (true) {
-    val operator = cursor.peek() ?: break
-    val precedence = precedenceOf(operator) ?: break
+    val token = cursor.peek() ?: break
+    val operator = operatorOf(token) ?: break      <span class="c">// "+" → Operator.PLUS: tokens stop here</span>
+    val precedence = PRECEDENCE[operator] ?: break
     if (precedence &lt; minimumPrecedence) break
     cursor.next()
     val right = operation(cursor, precedence + 1)
@@ -512,8 +513,8 @@ while (true) {
       <li><div><strong>Choose evaluators for the version.</strong> <span class="ref">InterpreterFactory.kt:20–33</span>: <code>evaluatorsFor</code> has one branch per version. 1.0 is a list, and 1.1 is written as that list plus what it adds — <code>ConditionalEvaluator</code> and <code>FunctionEvaluator</code> (:32).</div></li>
       <li><div><strong>Hold state.</strong> <span class="ref">Interpreter.kt:12</span> keeps one <code>VariableTable</code>, which stores each variable's <code>Declaration</code> (the keyword, to reject reassigning a <code>const</code>, and the declared type, to type a later <code>readInput</code>) separately from its value — because a variable can be declared without a value, and can get a value without being declared.</div></li>
       <li><div><strong>Dispatch and position errors.</strong> <span class="ref">Interpreter.kt:24–34</span> looks up the evaluator for the node's type (:26) and runs it, handing it the node already typed. Evaluators throw errors without positions; the catch at :30–33 adds <code>node.position</code> only if the error has none yet, so the reported location is the <em>innermost</em> node that failed.</div></li>
-      <li><div><strong>Literals.</strong> <span class="ref">LiteralEvaluator.kt:11–31</span>: a number becomes <code>Int</code> if possible, otherwise <code>Double</code> (:17). An identifier is looked up and throws "Undefined variable" if missing (:27–29).</div></li>
-      <li><div><strong>Binary operations.</strong> <span class="ref">BinaryEvaluator.kt:20–28</span> dispatches on the operator, one named operation per branch. A value read from outside is a string as an operand (:31–38). <code>+</code> tries string concatenation first (:40–46), which is how <code>"Result: " + 3</code> becomes a string. Numeric promotion between Int and Double is one <code>when</code> of two cases in <span class="ref">ArithmeticOperations.kt:24–36</span>. Division by zero is checked at :125–127, and multiplying or dividing a string is rejected at :57–59 and :67–69.</div></li>
+      <li><div><strong>Literals.</strong> <span class="ref">LiteralEvaluator.kt:11–30</span>: a number becomes <code>Int</code> if possible, otherwise <code>Double</code> (:17). An identifier is looked up and throws "Undefined variable" if missing (:27–29).</div></li>
+      <li><div><strong>Binary operations.</strong> <span class="ref">BinaryEvaluator.kt:21–28</span> dispatches on the operator, one named operation per branch. A value read from outside is a string as an operand (:31–38). <code>+</code> tries string concatenation first (:40–46), which is how <code>"Result: " + 3</code> becomes a string. Numeric promotion between Int and Double is one <code>when</code> of two cases in <span class="ref">ArithmeticOperations.kt:24–36</span>. Division by zero is checked at :125–127, and multiplying or dividing a string is rejected at :57–59 and :67–69.</div></li>
       <li><div><strong>Declarations.</strong> <span class="ref">DeclarationEvaluator.kt:13–43</span> rejects a name that is already taken (:17–19) and records the <code>Declaration</code> even when there's no value (:30–33). It types an <code>ExternalInput</code> using the declared type (:36).</div></li>
       <li><div><strong>Assignments.</strong> <span class="ref">AssignmentEvaluator.kt:12–26</span> refuses to reassign a <code>const</code> (:46–49) and refuses a value of a different PrintScript type (:51–54). Int and Double both count as <code>number</code>.</div></li>
       <li><div><strong>println, if, blocks.</strong> <span class="ref">PrintEvaluator.kt:12–23</span> prints through the injected <code>Printer</code>. <span class="ref">ConditionalEvaluator.kt:10–26</span> requires a <code>Boolean</code> (:16–18). <span class="ref">BlockEvaluator.kt:14–16</span> runs children in order. <code>NilEvaluator</code> returns <code>null</code>, like every node that produces no value (<span class="ref">NodeEvaluator.kt:18–22</span>).</div></li>
@@ -837,7 +838,7 @@ fun asType(dataType: DataType): Any = when (dataType) {
     <details><summary>Why is the formatter not built on the AST?</summary>
       <p>Because a rule that isn't enabled must leave the source untouched, and the AST has already discarded spacing. Working on token positions keeps everything (<span class="ref">TokenFormatter.kt:7–17</span>).</p></details>
     <details><summary>How is operator precedence handled?</summary>
-      <p>By splitting at the lowest-precedence operator first (<span class="ref">ExpressionParser.kt:41–43</span>), so it ends up at the root of the tree and is evaluated last. Within a level it splits at the last operator, so chains group left to right. Parenthesised groups are skipped during the split and then parsed recursively (<span class="ref">ExpressionParser.kt:19</span>).</p></details>
+      <p>By precedence climbing (<span class="ref">ExpressionParser.kt:45–47</span>): after an operator, the right side is read with a higher minimum precedence, so tighter operators are taken into it and the loosest one ends up at the root of the tree, evaluated last. Operators of the same level group left to right. A parenthesized group is parsed as a whole expression (<span class="ref">ExpressionParser.kt:80–84</span>).</p></details>
     <details><summary>Why Kotlin?</summary>
       <p>Sealed classes make the AST closed and checkable, <code>Sequence</code> gives lazy pipelines from the standard library, and data classes give tokens and nodes value equality for tests. It also runs on the JVM next to the Java TCK: our single-method <code>Printer</code>/<code>Reader</code> interfaces accept <code>emitter::print</code> directly (<span class="ref">InterpreterAdapter.java:54</span>).</p></details>
     <details><summary>How is it tested?</summary>
