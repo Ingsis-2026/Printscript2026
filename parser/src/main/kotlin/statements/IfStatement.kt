@@ -11,7 +11,7 @@ import parser.closesParenthesis
 import parser.continuesConditional
 import parser.opensParenthesis
 import parser.startsConditional
-import parser.toLiteral
+import parser.toValue
 import token.TokenType
 
 /**
@@ -57,7 +57,7 @@ class IfStatement : StatementParser {
                 .expect("a variable or boolean as the condition") {
                     it.getType() == TokenType.BOOLEANLITERAL ||
                         it.getType() == TokenType.IDENTIFIER
-                }.toLiteral()
+                }.toValue()
         cursor.expect("closing parenthesis after the condition") { it.closesParenthesis }
         val thenBlock = grammar.parseBlock(cursor)
         val elseToken = cursor.nextIf { it.continuesConditional }

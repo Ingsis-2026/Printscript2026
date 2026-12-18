@@ -7,6 +7,7 @@ import ast.ConditionalNode
 import ast.DataType
 import ast.DeclarationNode
 import ast.FunctionNode
+import ast.IdentifierNode
 import ast.LiteralKind
 import ast.LiteralNode
 import ast.NilNode
@@ -257,7 +258,7 @@ class InterpreterTests {
 
     @Test
     fun `test undefined variable exception`() {
-        val node = LiteralNode("undefinedVariable", LiteralKind.IDENTIFIER, position)
+        val node = IdentifierNode("undefinedVariable", position)
         val interpreter = Interpreter(printer, reader)
 
         assertThrows(RuntimeException::class.java) {
@@ -374,7 +375,7 @@ class InterpreterTests {
         // Suma
         val additionNode =
             BinaryNode(
-                LiteralNode("x", LiteralKind.IDENTIFIER, position),
+                IdentifierNode("x", position),
                 LiteralNode("5", LiteralKind.NUMBER, position),
                 Operator.PLUS,
                 position,
@@ -396,8 +397,8 @@ class InterpreterTests {
             AssignationNode("b", LiteralNode("10", LiteralKind.NUMBER, position), position)
         val sumNode =
             BinaryNode(
-                LiteralNode("a", LiteralKind.IDENTIFIER, position),
-                LiteralNode("b", LiteralKind.IDENTIFIER, position),
+                IdentifierNode("a", position),
+                IdentifierNode("b", position),
                 Operator.PLUS,
                 position,
             )
@@ -420,7 +421,7 @@ class InterpreterTests {
         val interpreter = Interpreter(recordingPrinter, reader)
         val sum =
             BinaryNode(
-                LiteralNode("x", LiteralKind.IDENTIFIER, position),
+                IdentifierNode("x", position),
                 LiteralNode("5", LiteralKind.NUMBER, position),
                 Operator.PLUS,
                 position,
@@ -456,8 +457,8 @@ class InterpreterTests {
         // Sumar y asignar a otra variable
         val sumNode =
             BinaryNode(
-                LiteralNode("x", LiteralKind.IDENTIFIER, position),
-                LiteralNode("y", LiteralKind.IDENTIFIER, position),
+                IdentifierNode("x", position),
+                IdentifierNode("y", position),
                 Operator.PLUS,
                 position,
             )

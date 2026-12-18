@@ -5,6 +5,7 @@ import ast.ConditionalNode
 import ast.DataType
 import ast.DeclarationNode
 import ast.FunctionNode
+import ast.IdentifierNode
 import ast.LiteralKind
 import ast.LiteralNode
 import ast.NilNode
@@ -83,8 +84,8 @@ class ASTNodeTests {
 
     @Test
     fun `test 006 block node`() {
-        val expr1 = LiteralNode("x", LiteralKind.IDENTIFIER, TokenPosition(1, 1))
-        val expr2 = LiteralNode("y", LiteralKind.IDENTIFIER, TokenPosition(1, 2))
+        val expr1 = IdentifierNode("x", TokenPosition(1, 1))
+        val expr2 = IdentifierNode("y", TokenPosition(1, 2))
         val blockNode = BlockNode(listOf(expr1, expr2), TokenPosition(1, 3))
 
         assertEquals(2, blockNode.nodes.size)

@@ -7,7 +7,7 @@ import ast.BlockNode
 import ast.ConditionalNode
 import ast.DeclarationNode
 import ast.FunctionNode
-import ast.LiteralKind
+import ast.IdentifierNode
 import ast.LiteralNode
 import ast.NilNode
 import ast.PrintNode
@@ -44,8 +44,7 @@ internal fun identifiersIn(node: ASTNode): Sequence<Identifier> =
     when (node) {
         is DeclarationNode -> sequenceOf(Identifier(node.id, node.position))
         is AssignationNode -> sequenceOf(Identifier(node.id, node.position))
-        is LiteralNode ->
-            if (node.kind == LiteralKind.IDENTIFIER) sequenceOf(Identifier(node.value, node.position)) else emptySequence()
+        is IdentifierNode -> sequenceOf(Identifier(node.name, node.position))
         else -> emptySequence()
     }
 
@@ -74,7 +73,7 @@ internal fun callOf(node: ASTNode): Call? =
 private fun bodyOf(node: ASTNode): Sequence<ASTNode> =
     when (node) {
         is ConditionalNode -> statementsIn(node.thenBlock) + statementsIn(node.elseBlock)
-        is BlockNode, is LiteralNode, is BinaryNode, is PrintNode, is DeclarationNode,
+        is BlockNode, is LiteralNode, is IdentifierNode, is BinaryNode, is PrintNode, is DeclarationNode,
         is AssignationNode, is FunctionNode, is NilNode,
         -> emptySequence()
     }
@@ -90,5 +89,5 @@ private fun childrenOf(node: ASTNode): Sequence<ASTNode> =
         is AssignationNode -> sequenceOf(node.expression)
         is FunctionNode -> sequenceOf(node.expression)
         is ConditionalNode -> sequenceOf(node.condition)
-        is BlockNode, is LiteralNode, is NilNode -> emptySequence()
+        is BlockNode, is LiteralNode, is IdentifierNode, is NilNode -> emptySequence()
     }

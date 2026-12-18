@@ -6,6 +6,7 @@ import interpreter.evaluators.BlockEvaluator
 import interpreter.evaluators.ConditionalEvaluator
 import interpreter.evaluators.DeclarationEvaluator
 import interpreter.evaluators.FunctionEvaluator
+import interpreter.evaluators.IdentifierEvaluator
 import interpreter.evaluators.LiteralEvaluator
 import interpreter.evaluators.NilEvaluator
 import interpreter.evaluators.NodeEvaluator
@@ -22,6 +23,7 @@ object InterpreterFactory {
             Version.V1_0 ->
                 listOf(
                     LiteralEvaluator(),
+                    IdentifierEvaluator(),
                     BinaryEvaluator(),
                     AssignmentEvaluator(),
                     DeclarationEvaluator(),

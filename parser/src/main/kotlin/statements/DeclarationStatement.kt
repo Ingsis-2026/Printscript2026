@@ -62,8 +62,8 @@ class DeclarationStatement : StatementParser {
         val nodes = nodesOf(expression).toList()
         if (nodes.any { it is FunctionNode }) return
 
-        val literals = nodes.filterIsInstance<LiteralNode>().filter { literalTypeOf(it) != null }
-        val literalTypes = literals.mapNotNull { literalTypeOf(it) }.toSet()
+        val literals = nodes.filterIsInstance<LiteralNode>()
+        val literalTypes = literals.map { literalTypeOf(it) }.toSet()
         val concatenatesIntoString = dataType == DataType.STRING && DataType.STRING in literalTypes
         val offending = literals.firstOrNull { literalTypeOf(it) != dataType }
         if (offending != null && !concatenatesIntoString) {
@@ -81,11 +81,10 @@ class DeclarationStatement : StatementParser {
             else -> sequenceOf(node)
         }
 
-    private fun literalTypeOf(literal: LiteralNode): DataType? =
+    private fun literalTypeOf(literal: LiteralNode): DataType =
         when (literal.kind) {
             LiteralKind.NUMBER -> DataType.NUMBER
             LiteralKind.STRING -> DataType.STRING
             LiteralKind.BOOLEAN -> DataType.BOOLEAN
-            LiteralKind.IDENTIFIER -> null
         }
 }

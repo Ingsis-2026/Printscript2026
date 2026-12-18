@@ -3,9 +3,11 @@ package parser
 import ast.ASTNode
 import ast.BinaryNode
 import ast.FunctionNode
+import ast.IdentifierNode
 import ast.LiteralKind
 import ast.LiteralNode
 import ast.Operator
+import ast.ValueNode
 import token.Token
 import token.TokenType
 
@@ -72,7 +74,7 @@ internal object ExpressionParser {
         return when {
             token.opensParenthesis -> parenthesized(cursor)
             token.namesFunction -> call(token, cursor)
-            token.getType() in OPERAND_TYPES -> token.toLiteral()
+            token.getType() in OPERAND_TYPES -> token.toValue()
             else -> throw ParserException("Expected an expression but found '${token.value}'", listOf(token))
         }
     }
@@ -97,14 +99,17 @@ internal object ExpressionParser {
     }
 }
 
-internal fun Token.toLiteral(): LiteralNode = LiteralNode(value = value, kind = literalKindOf(this), position = getPosition())
-
-/** El único lugar donde la clase de un token pasa a ser la clase de un valor del árbol. */
-private fun literalKindOf(token: Token): LiteralKind =
-    when (token.getType()) {
-        TokenType.NUMBERLITERAL -> LiteralKind.NUMBER
-        TokenType.STRINGLITERAL -> LiteralKind.STRING
-        TokenType.BOOLEANLITERAL -> LiteralKind.BOOLEAN
-        TokenType.IDENTIFIER -> LiteralKind.IDENTIFIER
-        else -> throw ParserException("Expected a value but found '${token.value}'", listOf(token))
+/**
+ * El único lugar donde la clase de un token pasa a ser un nodo de valor del árbol: un nombre es un
+ * [IdentifierNode] y un valor escrito es un [LiteralNode] con su [LiteralKind].
+ */
+internal fun Token.toValue(): ValueNode =
+    when (getType()) {
+        TokenType.IDENTIFIER -> IdentifierNode(name = value, position = getPosition())
+        TokenType.NUMBERLITERAL -> literal(LiteralKind.NUMBER)
+        TokenType.STRINGLITERAL -> literal(LiteralKind.STRING)
+        TokenType.BOOLEANLITERAL -> literal(LiteralKind.BOOLEAN)
+        else -> throw ParserException("Expected a value but found '$value'", listOf(this))
     }
+
+private fun Token.literal(kind: LiteralKind): LiteralNode = LiteralNode(value = value, kind = kind, position = getPosition())

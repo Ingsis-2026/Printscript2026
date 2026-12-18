@@ -2,6 +2,7 @@ package parser
 
 import ast.BinaryNode
 import ast.FunctionNode
+import ast.IdentifierNode
 import ast.LiteralKind
 import ast.LiteralNode
 import lexer.Lexer
@@ -25,6 +26,13 @@ class ExpressionParserTest {
         val result = parser.parse(tokens)
         assertTrue(result is LiteralNode)
         assertEquals("5", (result as LiteralNode).value)
+    }
+
+    @Test
+    fun `a variable name becomes an IdentifierNode, not a literal`() {
+        val tokens = listOf(Token(TokenType.IDENTIFIER, "total", startPos, endPos))
+        val result = parser.parse(tokens)
+        assertEquals(IdentifierNode("total", startPos), result)
     }
 
     @Test

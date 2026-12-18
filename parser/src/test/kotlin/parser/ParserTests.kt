@@ -4,6 +4,7 @@ import ast.AssignationNode
 import ast.BinaryNode
 import ast.DataType
 import ast.DeclarationNode
+import ast.IdentifierNode
 import ast.LiteralNode
 import ast.PrintNode
 import lexer.Lexer
@@ -117,14 +118,10 @@ class ParserTests {
         assertEquals("10", secondRightNode.value)
 
         val thirdTree = trees[2] as PrintNode
-        val expressionNode = thirdTree.expression
-        if (expressionNode is BinaryNode) {
-            assertEquals("+", expressionNode.operator.symbol)
-            assertEquals("x", (expressionNode.left as LiteralNode).value)
-            assertEquals("y", (expressionNode.right as LiteralNode).value)
-        } else if (expressionNode is LiteralNode) {
-            assertEquals("x", expressionNode.value)
-        }
+        val expressionNode = thirdTree.expression as BinaryNode
+        assertEquals("+", expressionNode.operator.symbol)
+        assertEquals("x", (expressionNode.left as IdentifierNode).name)
+        assertEquals("y", (expressionNode.right as IdentifierNode).name)
     }
 
     @Test
