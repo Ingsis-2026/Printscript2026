@@ -172,4 +172,36 @@ class ProgramTest {
             runProgram(input, "1.1")
         }
     }
+
+    // --- El tipo declarado se cumple también cuando el valor no es un literal ---
+
+    @Test
+    fun `a variable of another type cannot initialise a declaration`() {
+        val error =
+            assertThrows<InterpreterException> {
+                runProgram("let s: string = \"a\";\nlet n: number = s;")
+            }
+        assertEquals("Invalid expression for type number", error.message)
+    }
+
+    @Test
+    fun `a variable declared without a value only accepts its declared type`() {
+        val error =
+            assertThrows<InterpreterException> {
+                runProgram("let x: number;\nx = \"hola\";")
+            }
+        assertEquals("Invalid expression for type number", error.message)
+    }
+
+    @Test
+    fun `a declaration accepts variables and operations of its declared type`() {
+        val output = runProgram("let a: number = 2;\nlet b: number = a * 3;\nlet s: string = \"b = \" + b;\nprintln(s);")
+        assertEquals("b = 6", output)
+    }
+
+    @Test
+    fun `a variable declared without a value accepts a value of its declared type`() {
+        val output = runProgram("let x: number;\nlet y: number = 4;\nx = y + 1;\nprintln(x);")
+        assertEquals("5", output)
+    }
 }

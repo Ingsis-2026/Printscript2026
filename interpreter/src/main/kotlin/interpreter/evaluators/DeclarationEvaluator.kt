@@ -25,15 +25,18 @@ class DeclarationEvaluator : NodeEvaluator<DeclarationNode> {
                 interpreter.execute(node.expression) ?: throw InterpreterException("Expresión inválida en la declaración")
             }
 
+        // El tipo de un valor leído de afuera lo fija la variable que lo recibe.
+        val resolved = if (value is ExternalInput) value.asType(node.dataType) else value
+
+        // El parser ya rechazó los literales de otro tipo; una variable u operación se ve recién acá.
+        if (resolved != null) requireDeclaredType(resolved, node.dataType)
+
         // La declaración se registra aunque no traiga valor: una asignación posterior la necesita
-        // para resolver un readInput y para rechazar la reasignación de un const.
+        // para resolver un readInput, hacer cumplir el tipo y rechazar la reasignación de un const.
         interpreter.variables.declare(
             node.id,
             Declaration(node.keyword, node.dataType),
         )
-
-        // El tipo de un valor leído de afuera lo fija la variable que lo recibe.
-        val resolved = if (value is ExternalInput) value.asType(node.dataType) else value
 
         if (resolved != null) {
             interpreter.variables.assign(node.id, resolved)

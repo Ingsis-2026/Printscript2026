@@ -1,7 +1,6 @@
 package interpreter.evaluators
 
 import ast.AssignationNode
-import ast.DataType
 import interpreter.ExternalInput
 import interpreter.Interpreter
 import interpreter.InterpreterException
@@ -38,6 +37,13 @@ class AssignmentEvaluator : NodeEvaluator<AssignationNode> {
         return value.asType(declaredType)
     }
 
+    /**
+     * El tipo que manda es el declarado, aunque la variable todavía no tenga valor: así
+     * `let x: number; x = "hola";` falla igual que `let x: number = 1; x = "hola";`.
+     *
+     * Una variable que nunca se declaró no tiene tipo declarado, y se compara con el de su valor
+     * actual. Un Int y un Double son el mismo `number`: reasignar 5 con 2.5 es válido.
+     */
     private fun rejectInvalidReassignment(
         id: String,
         value: Any,
@@ -48,18 +54,7 @@ class AssignmentEvaluator : NodeEvaluator<AssignationNode> {
             throw InterpreterException("No es posible reasignar una variable de tipo ${declaration.keyword}")
         }
 
-        val existing = interpreter.variables.valueOf(id) ?: return
-        if (dataTypeOf(existing) != dataTypeOf(value)) {
-            throw InterpreterException("Invalid expression for type ${dataTypeOf(existing).keyword}")
-        }
+        val expected = declaration?.declaredType ?: interpreter.variables.valueOf(id)?.let { dataTypeOf(it) } ?: return
+        requireDeclaredType(value, expected)
     }
-
-    /** Un Int y un Double son el mismo `number`: reasignar 5 con 2.5 es válido. */
-    private fun dataTypeOf(value: Any): DataType =
-        when (value) {
-            is Number -> DataType.NUMBER
-            is String -> DataType.STRING
-            is Boolean -> DataType.BOOLEAN
-            else -> throw InterpreterException("El valor $value no tiene un tipo de PrintScript")
-        }
 }
