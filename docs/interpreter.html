@@ -168,9 +168,9 @@ h3.part{font-family:var(--display);font-size:21px;font-weight:700;margin-top:40p
   <h1><code>interpreter</code></h1>
   <p class="lede">Executes AST nodes one at a time against one small table of state. Output and input go through two one-method interfaces, so the same code runs in the CLI and inside the TCK.</p>
   <ul class="meta">
-    <li><b>20</b>files</li>
-    <li><b>710</b>lines</li>
-    <li><b>132</b>tests</li>
+    <li><b>21</b>files</li>
+    <li><b>735</b>lines</li>
+    <li><b>136</b>tests</li>
     <li><b>1</b>dependency: commons</li>
     <li><b>~30</b>minutes to study</li>
   </ul>
@@ -319,7 +319,7 @@ PrintEvaluator ← Print
       <tr><td class="mono">boolean</td><td><code>Boolean</code></td><td><span class="ref">LiteralEvaluator.kt:21–26</span></td></tr>
     </tbody>
   </table></div>
-  <p>The types themselves are one enum, <code>DataType</code>, in <code>commons</code> (<span class="ref">DataType.kt:4–10</span>). The declaration stores one, <code>ExternalInput.asType</code> takes one (<span class="ref">ExternalInput.kt:12–22</span>), and <code>AssignmentEvaluator</code> maps a value back to one to compare types (<span class="ref">AssignmentEvaluator.kt:58–64</span>). That's why a type error names the PrintScript type: <em>"Invalid expression for type number"</em>.</p>
+  <p>The types themselves are one enum, <code>DataType</code>, in <code>commons</code> (<span class="ref">DataType.kt:4–10</span>). The declaration stores one, <code>ExternalInput.asType</code> takes one (<span class="ref">ExternalInput.kt:12–22</span>), and a value is mapped back to one to compare types (<span class="ref">ValueTypes.kt:7–13</span>). Both the declaration and the assignment compare a value with the <em>declared</em> type (<span class="ref">ValueTypes.kt:22–27</span>): the parser can only check literals, so <code>let n: number = s;</code> with a string <code>s</code> is caught here. That's why a type error names the PrintScript type: <em>"Invalid expression for type number"</em>.</p>
   <div class="code"><pre><span class="l"><i>14</i>    ): Any? =</span><span class="l"><i>15</i>        <span class="kw">when</span> (node.kind) {</span><span class="l"><i>16</i>            LiteralKind.NUMBER -&gt; {</span><span class="l hl"><i>17</i>                node.value.toIntOrNull() ?: node.value.toDoubleOrNull()</span><span class="l hl"><i>18</i>                    ?: <span class="kw">throw</span> InterpreterException(<span class="st">&quot;Invalid number literal: ${node.value}&quot;</span>)</span><span class="l"><i>19</i>            }</span><span class="l hl"><i>20</i>            LiteralKind.STRING -&gt; node.value</span><span class="l hl"><i>21</i>            LiteralKind.BOOLEAN -&gt;</span><span class="l hl"><i>22</i>                <span class="kw">when</span> (node.value) {</span><span class="l hl"><i>23</i>                    <span class="st">&quot;true&quot;</span> -&gt; <span class="kw">true</span></span><span class="l hl"><i>24</i>                    <span class="st">&quot;false&quot;</span> -&gt; <span class="kw">false</span></span><span class="l hl"><i>25</i>                    <span class="kw">else</span> -&gt; <span class="kw">throw</span> InterpreterException(<span class="st">&quot;Invalid boolean value: ${node.value}&quot;</span>)</span><span class="l hl"><i>26</i>                }</span><span class="l"><i>27</i>        }</span></pre></div>
   <p>There is no <code>else</code>: <code>kind</code> is a <code>LiteralKind</code> with three values, and the <code>when</code> covers all of them. A variable isn't a literal, so it doesn't come here: an <code>IdentifierNode</code> goes to <code>IdentifierEvaluator</code>, which looks the name up and throws <em>"Undefined variable"</em> if it isn't there (<span class="ref">IdentifierEvaluator.kt:15–16</span>). Anything else never reaches the interpreter. The parser rejects it while it still has the token: <code>let x: string = number;</code> fails with <em>"Expected an expression but found 'number'"</em> (<span class="ref">ExpressionParser.kt:78</span>), and an unknown operator like <code>^</code> is already an invalid character for the lexer.</p>
 
@@ -362,6 +362,8 @@ PrintEvaluator ← Print
       <tr><td class="mono">println(y);</td><td>Undefined variable: y <span class="c">(2:9)</span></td><td>the <code>y</code>: IdentifierNode</td></tr>
       <tr><td class="mono">println("a" * 2);</td><td>Invalid operation: cannot multiply a string by a number <span class="c">(1:13)</span></td><td>the <code>*</code></td></tr>
       <tr><td class="mono">let x: number = 1; x = "a";</td><td>Invalid expression for type number <span class="c">(2:3)</span></td><td>the <code>=</code>: AssignationNode</td></tr>
+      <tr><td class="mono">let x: number; x = "a";</td><td>Invalid expression for type number <span class="c">(2:3)</span></td><td>the <code>=</code>: the declared type counts even before there's a value</td></tr>
+      <tr><td class="mono">let s: string = "a"; let n: number = s;</td><td>Invalid expression for type number <span class="c">(2:5)</span></td><td>the name: DeclarationNode</td></tr>
       <tr><td class="mono">const c: number = 1; c = 2;</td><td>No es posible reasignar una variable de tipo const <span class="c">(2:3)</span></td><td>the <code>=</code></td></tr>
       <tr><td class="mono">let x: number = 1; let x: number = 2;</td><td>La variable 'x' ya ha sido declarada <span class="c">(2:5)</span></td><td>the name: DeclarationNode</td></tr>
       <tr><td class="mono">let n: number = 1; if (n) { … }</td><td>Condition must evaluate to a boolean <span class="c">(2:5)</span></td><td>the condition</td></tr>
@@ -428,7 +430,7 @@ PrintEvaluator ← Print
     <details><summary>Why does a division by zero point at the <code>/</code> and not at the declaration?</summary>
       <p>The error is thrown inside <code>BinaryEvaluator</code>. The innermost <code>execute</code>, the one for the <code>BinaryNode</code>, catches it first and adds that node's position, the operator. The outer call for the declaration sees a position already set and rethrows it unchanged (<span class="ref">Interpreter.kt:31</span>).</p></details>
     <details><summary>Why keep <code>Int</code> and <code>Double</code> apart if PrintScript has one <code>number</code>?</summary>
-      <p>So whole numbers print as whole numbers. Example 2 must print <code>Result: 3</code>, and a Double would print <code>3.0</code>. For type checks they're the same PrintScript type, <code>DataType.NUMBER</code> (<span class="ref">AssignmentEvaluator.kt:58–64</span>).</p></details>
+      <p>So whole numbers print as whole numbers. Example 2 must print <code>Result: 3</code>, and a Double would print <code>3.0</code>. For type checks they're the same PrintScript type, <code>DataType.NUMBER</code> (<span class="ref">ValueTypes.kt:7–13</span>).</p></details>
     <details><summary>How does <code>readInput</code> know its type?</summary>
       <p>It doesn't. It returns <code>ExternalInput</code>, and the declaration or assignment that receives it converts it with <code>asType</code> to the declared type. Inside <code>println</code>, a call's argument or an operation it is a string. A value that can't be converted fails there, like <code>"41"</code> for a boolean.</p></details>
     <details><summary>Can the argument of <code>readInput</code> be an expression?</summary>
@@ -436,7 +438,7 @@ PrintEvaluator ← Print
     <details><summary>Why isn't <code>println</code> a <code>FunctionNode</code> like <code>readInput</code>?</summary>
       <p>Because it produces no value. <code>println</code> is a statement, with its own <code>PrintNode</code> run by <code>PrintEvaluator</code>, and the parser rejects it where a value is expected: <code>let a: number = println(5);</code> fails with <em>"println is a statement, not a value"</em> (<span class="ref">ExpressionParser.kt:93</span>). A <code>FunctionNode</code> is only a call that produces a value, <code>readInput</code> or <code>readEnv</code>.</p></details>
     <details><summary>How is <code>const</code> enforced?</summary>
-      <p>The declaration records the keyword (<span class="ref">DeclarationEvaluator.kt:30–33</span>), and any later assignment to that name checks it and throws (<span class="ref">AssignmentEvaluator.kt:46–49</span>).</p></details>
+      <p>The declaration records the keyword (<span class="ref">DeclarationEvaluator.kt:36–39</span>), and any later assignment to that name checks it and throws (<span class="ref">AssignmentEvaluator.kt:52–55</span>).</p></details>
     <details><summary>What happens if the program fails halfway?</summary>
       <p>Statements before the failure have already run, as the <code>one, two</code> measurement shows. That's inherent to executing while streaming. The CLI's validation operation parses the whole file without executing anything.</p></details>
     <details><summary>How does the TCK provide input?</summary>
